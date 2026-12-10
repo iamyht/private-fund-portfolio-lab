@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>私募基金排行 · 本地版</title>
+<style>
+  :root{
+    --bg:#ffffff; --panel:#fafafa; --line:#ececec; --text:#1f1f1f; --muted:#8c8c8c;
+    --accent:#e8503a; --accent-soft:#fdecea; --chip:#f5f5f5; --chip-hover:#eeeeee;
+    --disabled:#c8c8c8; --ok:#237804; --warn:#ad6800;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#17181a; --panel:#1e2023; --line:#2c2f33; --text:#e6e6e6; --muted:#9aa0a6;
+      --accent:#ff6b52; --accent-soft:#3a211c; --chip:#26292d; --chip-hover:#2f3338;
+      --disabled:#5c6065; --ok:#7cb305; --warn:#d48806;
+    }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+       font:14px/1.6 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+  .wrap{max-width:1240px;margin:0 auto;padding:20px 24px 60px}
+  h1{font-size:18px;margin:0 0 4px;font-weight:600}
+  .sub{color:var(--muted);font-size:12px;margin-bottom:16px}
+
+  .tabs{display:flex;gap:26px;border-bottom:1px solid var(--line);margin-bottom:18px}
+  .tab{padding:8px 0 10px;font-size:15px;color:var(--muted);cursor:default;position:relative}
+  .tab.on{color:var(--accent);font-weight:600}
+  .tab.on::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--accent)}
+  .tab.off{color:var(--disabled)}
+
+  .banner{background:var(--panel);border:1px solid var(--line);border-radius:6px;
+          padding:10px 14px;font-size:12.5px;color:var(--muted);margin-bottom:16px;line-height:1.7}
+  .banner b{color:var(--text)}
+  .tag{display:inline-block;padding:1px 7px;border-radius:3px;font-size:11px;
+       background:var(--accent-soft);color:var(--accent);margin-left:6px}
+
+  .filters{border:1px solid var(--line);border-radius:6px;overflow:hidden;margin-bottom:18px}
+  .frow{display:flex;border-top:1px solid var(--line);min-height:44px}
+  .frow:first-child{border-top:none}
+  .flabel{flex:0 0 108px;background:var(--panel);color:var(--accent);font-size:13px;
+          display:flex;align-items:center;padding:10px 12px;font-weight:500}
+  .fbody{flex:1;display:flex;flex-wrap:wrap;gap:6px;padding:9px 12px;align-items:center}
+  .sub-label{flex:0 0 56px;color:var(--muted);font-size:12.5px;padding:2px 0}
+  .chip{padding:3px 11px;border-radius:3px;background:var(--chip);color:var(--text);
+        font-size:13px;cursor:pointer;user-select:none;transition:background .12s}
+  .chip:hover{background:var(--chip-hover)}
+  .chip.on{background:var(--accent-soft);color:var(--accent);font-weight:500}
+  .chip.dis{color:var(--disabled);cursor:not-allowed;background:transparent}
+  .chip.dis:hover{background:transparent}
+  .cnt{color:var(--muted);font-size:11px;margin-left:2px}
+
+  .toolbar{display:flex;align-items:center;gap:14px;margin-bottom:10px;flex-wrap:wrap}
+  .toolbar .res{font-size:13px;color:var(--muted)}
+  .toolbar .res b{color:var(--accent);font-size:16px;margin:0 3px}
+  button{font:inherit;padding:5px 14px;border-radius:4px;border:1px solid var(--line);
+         background:var(--bg);color:var(--text);cursor:pointer}
+  button:hover{border-color:var(--accent);color:var(--accent)}
+  button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+  button.primary:hover{opacity:.9;color:#fff}
+
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{padding:9px 10px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+  th{background:var(--panel);color:var(--muted);font-weight:500;font-size:12.5px;
+     position:sticky;top:0;cursor:pointer;user-select:none}
+  th.no-sort{cursor:default}
+  th .arrow{color:var(--accent);margin-left:3px;font-size:11px}
+  tbody tr:hover{background:var(--panel)}
+  td.name{max-width:330px;overflow:hidden;text-overflow:ellipsis}
+  td.num{text-align:right;font-variant-numeric:tabular-nums}
+  .neg{color:var(--ok)}      /* 中国市场习惯：跌用绿 */
+  .pos{color:var(--accent)}  /* 涨用红 */
+  .muted{color:var(--muted)}
+  .empty{padding:44px;text-align:center;color:var(--muted);font-size:13px}
+
+  .pager{display:flex;gap:6px;align-items:center;justify-content:center;margin-top:16px}
+  .pager button{padding:3px 10px;font-size:12.5px}
+  .pager button[disabled]{color:var(--disabled);border-color:var(--line);cursor:not-allowed}
+  .pager span{color:var(--muted);font-size:12.5px;margin:0 8px}
+
+  .toast{position:fixed;left:50%;bottom:32px;transform:translateX(-50%);
+         background:#333;color:#fff;padding:9px 18px;border-radius:5px;font-size:13px;
+         opacity:0;transition:opacity .2s;pointer-events:none;max-width:80%}
+  .toast.show{opacity:.95}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>私募基金排行 · 本地版</h1>
+  <div class="sub" id="sub">加载中…</div>
+
+  <div class="tabs">
+    <div class="tab on">查私募</div>
+    <div class="tab off" title="本次仅实现私募">查公募</div>
+    <div class="tab off" title="本次仅实现私募">基金公司大全</div>
+    <div class="tab off" title="本次仅实现私募">基金经理大全</div>
+  </div>
+
+  <div class="banner" id="banner"></div>
+
+  <div class="filters" id="filters"></div>
+
+  <div class="toolbar">
+    <span class="res">共 <b id="total">0</b> 只符合条件</span>
+    <button id="btn-reset">重置条件</button>
+    <span class="res" id="sortHint"></span>
+  </div>
+
+  <div id="tableBox"></div>
+  <div class="pager" id="pager"></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const S = {
+  meta: null,
+  sel: { l1: [], l2: [], l3: [], age: "", risk: [], status: [], sale: null,
+         size: [], province: [],
+         metric: null, metricPeriod: "", metricVal: null,
+         excess: null, excessPeriod: "", excessVal: null, labels: [] },
+  sort: { field: "inception_date", dir: "desc", period: "" },
+  page: 1, size: 20, total: 0,
+};
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function toast(msg) {
+  const t = $("#toast");
+  t.textContent = msg; t.classList.add("show");
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 2600);
+}
+
+/* 某指标组是否有数据：任一区间有列且实际填充数 > 0 */
+function groupReady(key) {
+  const av = S.meta.metric_availability[key] || {};
+  const cov = S.meta.metric_coverage[key];
+  return !!(cov && cov.filled > 0 && Object.values(av).some(Boolean));
+}
+
+async function boot() {
+  S.meta = await (await fetch("/api/meta")).json();
+  const m = S.meta;
+  $("#sub").textContent = `名录 ${m.total_private.toLocaleString()} 只私募 · 数据截止 ${m.as_of} · 指标源：${m.metrics_source}`;
+
+  const ready = m.metrics_ready && Object.keys(m.metric_coverage).length > 0;
+  $("#banner").innerHTML = ready
+    ? `<b>指标已接入。</b>覆盖率见各筛选行的提示；缺失指标的产品不会被指标类条件命中。`
+    : `<b>当前为「分类筛选」模式。</b>名录与分类来自本地 <code>data/funds.db</code>（私募 ${m.total_private.toLocaleString()} 只，
+       策略 / 成立时间 / 风险等级 / 运行状态 / 在售 全部可用）。
+       收益、回撤、夏普等<b>指标尚未入库</b>，因此「指标筛选」「超额指标」「特色筛选」及公司规模、机构类型、地区暂不可用
+       —— 这些维度的规则已实现，指标数据一旦写入 <code>data/metrics.db</code> 即自动点亮。`;
+
+  renderFilters();
+  await query();
+}
+
+function chip(label, on, onclick, extra = "", dis = false, count) {
+  const c = document.createElement("span");
+  c.className = "chip" + (on ? " on" : "") + (dis ? " dis" : "");
+  c.innerHTML = esc(label) + (count !== undefined ? `<span class="cnt">${count}</span>` : "") + extra;
+  if (!dis) c.onclick = onclick;
+  else c.onclick = () => toast("该维度暂无数据，已跳过");
+  return c;
+}
+
+function row(label, build) {
+  const r = document.createElement("div"); r.className = "frow";
+  const l = document.createElement("div"); l.className = "flabel"; l.textContent = label;
+  const b = document.createElement("div"); b.className = "fbody";
+  build(b);
+  r.append(l, b); return r;
+}
+
+function renderFilters() {
+  const m = S.meta, o = m.options, box = $("#filters");
+  box.innerHTML = "";
+
+  /* ── 投资策略：一级 → 二级 → 三级 联动 ── */
+  box.append(row("投资策略", (b) => {
+    b.append(chip("不限", S.sel.l1.length === 0, () => {
+      S.sel.l1 = []; S.sel.l2 = []; S.sel.l3 = []; S.page = 1; renderFilters(); query();
+    }));
+    o.strategy.l1.forEach((s) => {
+      const cnt = (m.dist.first_strategy.find((d) => d.value === s.name) || {}).count;
+      b.append(chip(s.name, S.sel.l1.includes(s.name), () => {
+        S.sel.l1 = S.sel.l1.includes(s.name) ? [] : [s.name];
+        S.sel.l2 = []; S.sel.l3 = []; S.page = 1; renderFilters(); query();
+      }, "", false, cnt));
+    });
+  }));
+
+  const l2list = o.strategy.l2.filter((x) =>
+    S.sel.l1.length === 0 || S.sel.l1.some((n) => o.strategy.l1.find((y) => y.name === n)?.code === x.parent));
+  if (S.sel.l1.length) {
+    box.append(row("二级策略", (b) => {
+      b.append(chip("不限", S.sel.l2.length === 0, () => {
+        S.sel.l2 = []; S.sel.l3 = []; S.page = 1; renderFilters(); query();
+      }));
+      l2list.forEach((s) => {
+        const cnt = (m.dist.second_strategy.find((d) => d.value === s.name) || {}).count;
+        b.append(chip(s.name, S.sel.l2.includes(s.name), () => {
+          S.sel.l2 = S.sel.l2.includes(s.name) ? [] : [s.name];
+          S.sel.l3 = []; S.page = 1; renderFilters(); query();
+        }, "", false, cnt));
+      });
+    }));
+  }
+
+  const l3list = o.strategy.l3.filter((x) =>
+    S.sel.l2.length === 0 ? S.sel.l1.length > 0
+      : S.sel.l2.some((n) => o.strategy.l2.find((y) => y.name === n)?.code === x.parent));
+  if (S.sel.l2.length) {
+    box.append(row("三级策略", (b) => {
+      b.append(chip("不限", S.sel.l3.length === 0, () => {
+        S.sel.l3 = []; S.page = 1; renderFilters(); query();
+      }));
+      l3list.forEach((s) => b.append(chip(s.name, S.sel.l3.includes(s.name), () => {
+        S.sel.l3 = S.sel.l3.includes(s.name) ? [] : [s.name];
+        S.page = 1; renderFilters(); query();
+      })));
+    }));
+  }
+
+  /* ── 更多信息 ── */
+  box.append(row("更多信息", (b) => {
+    const grp = (name, nodes) => {
+      const w = document.createElement("div");
+      w.style.cssText = "display:flex;gap:6px;align-items:center;flex-wrap:wrap;width:100%";
+      const lb = document.createElement("span"); lb.className = "sub-label"; lb.textContent = name;
+      w.append(lb, ...nodes); return w;
+    };
+
+    const ageNodes = [chip("不限", !S.sel.age, () => { S.sel.age = ""; S.page = 1; renderFilters(); query(); })];
+    o.age_bucket.filter((a) => a.value && a.value !== "custom").forEach((a) => {
+      ageNodes.push(chip(a.label, S.sel.age === a.value, () => {
+        S.sel.age = S.sel.age === a.value ? "" : a.value; S.page = 1; renderFilters(); query();
+      }));
+    });
+    b.append(grp("成立时间", ageNodes));
+
+    const riskNodes = [chip("不限", S.sel.risk.length === 0, () => {
+      S.sel.risk = []; S.page = 1; renderFilters(); query();
+    })];
+    o.risk_level.forEach((r) => {
+      const cnt = (m.dist.risk_level.find((d) => d.value === r.value) || {}).count;
+      riskNodes.push(chip(r.label.replace(/^R\d/, ""), S.sel.risk.includes(r.value), () => {
+        const i = S.sel.risk.indexOf(r.value);
+        i >= 0 ? S.sel.risk.splice(i, 1) : S.sel.risk.push(r.value);
+        S.page = 1; renderFilters(); query();
+      }, "", false, cnt));
+    });
+    b.append(grp("风险等级", riskNodes));
+
+    const saleNodes = [
+      chip("不限", S.sel.sale === null, () => { S.sel.sale = null; S.page = 1; renderFilters(); query(); }),
+      chip("在售", S.sel.sale === 1, () => { S.sel.sale = S.sel.sale === 1 ? null : 1; S.page = 1; renderFilters(); query(); },
+        "", false, (m.dist.is_sale.find((d) => d.value === "1") || {}).count),
+      chip("非在售", S.sel.sale === 0, () => { S.sel.sale = S.sel.sale === 0 ? null : 0; S.page = 1; renderFilters(); query(); },
+        "", false, (m.dist.is_sale.find((d) => d.value === "0") || {}).count),
+    ];
+    b.append(grp("销售状态", saleNodes));
+
+    const sizeReady = (m.dist.company_size || []).length > 0;
+    const sizeNodes = o.company_size.map((c) => chip(
+      c.label, S.sel.size.includes(c.value), () => {
+        const i = S.sel.size.indexOf(c.value);
+        i >= 0 ? S.sel.size.splice(i, 1) : S.sel.size.push(c.value);
+        S.page = 1; renderFilters(); query();
+      }, "", !sizeReady,
+      (m.dist.company_size.find((d) => String(d.value) === c.value) || {}).count));
+    b.append(grp("公司规模", sizeNodes));
+
+    const provReady = (m.dist.province || []).length > 0;
+    const provNodes = (m.dist.province || []).map((p) => chip(
+      p.value, S.sel.province.includes(p.value), () => {
+        const i = S.sel.province.indexOf(p.value);
+        i >= 0 ? S.sel.province.splice(i, 1) : S.sel.province.push(p.value);
+        S.page = 1; renderFilters(); query();
+      }, "", false, p.count));
+    if (!provReady) {
+      provNodes.push(chip("暂无数据", false, null, "", true));
+    }
+    b.append(grp("所在地区", provNodes));
+
+    b.append(grp("机构类型", o.org_type.filter((x) => x.value).map((c) => chip(c.label, false, null, "", true))));
+  }));
+
+  /* ── 指标筛选 / 超额指标 ── */
+  const metricRow = (title, groups, selKey, periodKey) => row(title, (b) => {
+    const w0 = document.createElement("div");
+    w0.style.cssText = "display:flex;gap:6px;align-items:center;flex-wrap:wrap;width:100%";
+    const lb0 = document.createElement("span"); lb0.className = "sub-label"; lb0.textContent = "指标";
+    const sel = document.createElement("select");
+    sel.style.cssText = "padding:3px 8px;border:1px solid var(--line);border-radius:3px;background:var(--bg);color:var(--text);font:inherit";
+    const usable = groups.filter((g) => Object.values(S.meta.metric_availability[g.key] || {}).some(Boolean));
+    sel.innerHTML = `<option value="">不限</option>` +
+      usable.map((g) => `<option value="${g.key}" ${S.sel[selKey] === g.key ? "selected" : ""}>${g.label}</option>`).join("");
+    sel.onchange = () => {
+      S.sel[selKey] = sel.value || null;
+      const g = groups.find((x) => x.key === sel.value);
+      if (g) S.sort = { field: g.key, dir: g.dir || "desc", period: S.sel[periodKey] || "" };
+      else if (["inception_date", "fund_name", "risk_level"].includes(S.sort.field)) { /* 保持 */ }
+      else S.sort = { field: "inception_date", dir: "desc", period: "" };
+      S.page = 1; renderFilters(); query();
+    };
+    w0.append(lb0, sel); b.append(w0);
+
+    const anyReady = groups.some((g) => groupReady(g.key));
+    if (!anyReady) { sel.disabled = true; sel.title = "指标未入库，暂不可选"; }
+    const cur = groups.find((g) => g.key === S.sel[selKey]);
+
+    const pnodes = o.period.map((p) => chip(p.label, S.sel[periodKey] === p.value, () => {
+      S.sel[periodKey] = p.value;
+      if (S.sort.field === S.sel.metric || S.sort.field === S.sel.excess) S.sort.period = p.value;
+      S.page = 1; renderFilters(); query();
+    }, "", !anyReady));
+    const w = document.createElement("div");
+    w.style.cssText = "display:flex;gap:6px;align-items:center;flex-wrap:wrap;width:100%";
+    const lb = document.createElement("span"); lb.className = "sub-label"; lb.textContent = "统计区间";
+    w.append(lb, ...pnodes); b.append(w);
+
+    const th = (cur && cur.dir === "asc")
+      ? [["不限", ""], ["<10%", 0.1], ["<20%", 0.2], ["<30%", 0.3], ["<50%", 0.5]]
+      : [["不限", ""], [">0%", 0], [">10%", 0.1], [">20%", 0.2], [">30%", 0.3], [">50%", 0.5]];
+    const valKey = selKey + "Val";
+    const w2 = document.createElement("div");
+    w2.style.cssText = "display:flex;gap:6px;align-items:center;flex-wrap:wrap;width:100%";
+    const lb2 = document.createElement("span"); lb2.className = "sub-label"; lb2.textContent = "指标数值";
+    w2.append(lb2, ...th.map(([t, v]) => {
+      const on = v === "" ? (S.sel[valKey] === null || S.sel[valKey] === undefined) : S.sel[valKey] === v;
+      return chip(t, on, () => {
+        S.sel[valKey] = v === "" ? null : v;
+        S.page = 1; renderFilters(); query();
+      }, "", !cur);
+    }));
+    b.append(w2);
+  });
+
+  box.append(metricRow("指标筛选", m.options.metric_groups, "metric", "metricPeriod"));
+  box.append(metricRow("超额指标", m.options.excess_groups, "excess", "excessPeriod"));
+
+  /* ── 特色筛选 ── */
+  const labelsReady = m.options.metric_groups.some((g) => groupReady(g.key));
+  box.append(row("特色筛选", (b) => {
+    m.options.labels.forEach((l) => {
+      const sup = l.support || {};
+      const partial = sup.total > 0 && sup.ok < sup.total;
+      b.append(chip(l.label, S.sel.labels.includes(l.value), () => {
+        const i = S.sel.labels.indexOf(l.value);
+        i >= 0 ? S.sel.labels.splice(i, 1) : S.sel.labels.push(l.value);
+        S.page = 1; renderFilters(); query();
+      }, partial ? '<span class="cnt" title="部分规则缺字段">⚠</span>' : "", !labelsReady));
+      b.lastChild.title = (l.desc || "") +
+        (partial ? `\n\n可执行 ${sup.ok}/${sup.total} 条规则；缺字段：${(sup.unsupported || []).join("；")}` : "");
+    });
+    if (!labelsReady) {
+      const tip = document.createElement("span");
+      tip.className = "muted"; tip.style.fontSize = "12px";
+      tip.textContent = "（规则已实现，需指标数据后生效）";
+      b.append(tip);
+    }
+  }));
+}
+
+async function query() {
+  const mkMetric = (selKey, periodKey, valKey) => {
+    const g = S.meta.options.metric_groups.concat(S.meta.options.excess_groups)
+      .find((x) => x.key === S.sel[selKey]);
+    const v = S.sel[valKey];
+    if (!g || v === null || v === undefined) return null;
+    return { field: g.key, period: S.sel[periodKey] || "", op: g.dir === "asc" ? "<=" : ">=", value: v };
+  };
+  const body = {
+    l1: S.sel.l1, l2: S.sel.l2, l3: S.sel.l3,
+    age: S.sel.age || null, risk: S.sel.risk, status: S.sel.status,
+    sale: S.sel.sale, company_size: S.sel.size, province: S.sel.province,
+    metrics: [mkMetric("metric", "metricPeriod", "metricVal"),
+              mkMetric("excess", "excessPeriod", "excessVal")].filter(Boolean),
+    labels: S.sel.labels,
+    sort: S.sort, page: S.page, size: S.size,
+  };
+  const res = await (await fetch("/api/query", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  })).json();
+
+  if (res.error) { $("#tableBox").innerHTML = `<div class="empty">查询失败：${esc(res.error)}</div>`; return; }
+
+  S.total = res.total;
+  $("#total").textContent = res.total.toLocaleString();
+  const sortLabel = S.sort.field === "inception_date" ? "成立日期"
+    : S.sort.field === "fund_name" ? "产品名称"
+    : (S.meta.options.metric_groups.concat(S.meta.options.excess_groups).find((g) => g.key === S.sort.field) || {}).label || S.sort.field;
+  $("#sortHint").textContent = `当前排序：${sortLabel} ${S.sort.dir === "desc" ? "降序" : "升序"}`;
+
+  if (res.warnings && res.warnings.length) toast(res.warnings[0]);
+
+  renderTable(res);
+  renderPager(res);
+}
+
+function renderTable(res) {
+  if (!res.rows.length) {
+    $("#tableBox").innerHTML = `<div class="empty">没有符合条件的私募产品。<br>可放宽成立时间或风险等级，或取消部分策略限定。</div>`;
+    return;
+  }
+  const showMetric = !!S.sort.field && !["inception_date", "fund_name", "risk_level"].includes(S.sort.field);
+  const metricLabel = showMetric
+    ? ((S.meta.options.metric_groups.concat(S.meta.options.excess_groups).find((g) => g.key === S.sort.field) || {}).label || "指标")
+    : null;
+
+  const th = (key, label, sortable = true) =>
+    `<th class="${sortable ? "" : "no-sort"}" ${sortable ? `data-sort="${key}"` : ""}>${label}${
+      S.sort.field === key ? `<span class="arrow">${S.sort.dir === "desc" ? "↓" : "↑"}</span>` : ""}</th>`;
+
+  const head = `<tr>${th("", "排名", false)}${th("fund_name", "产品名称")}${th("", "策略", false)}
+    ${th("inception_date", "成立日期")}${th("", "风险等级", false)}${th("", "销售状态", false)}
+    ${showMetric ? th(S.sort.field, metricLabel) : ""}</tr>`;
+
+  /* 比率类指标按原值显示，其余（收益/回撤/波动/胜率/超额）按小数口径换算为百分比 */
+  const RATIO_KEYS = ["sharperatio", "sortinoratio", "calmarratio", "beta",
+                      "excess_sharpe", "excess_sortino", "excess_calmar"];
+  const isRatio = RATIO_KEYS.includes(S.sort.field);
+  const fmt = (v) => {
+    if (v === null || v === undefined || v === "") return '<span class="muted">—</span>';
+    const n = Number(v);
+    if (!Number.isFinite(n)) return esc(v);
+    const cls = n > 0 ? "pos" : n < 0 ? "neg" : "";
+    if (isRatio) return `<span class="${cls}">${n.toFixed(2)}</span>`;
+    return `<span class="${cls}">${(n * 100).toFixed(2)}%</span>`;
+  };
+
+  const body = res.rows.map((r) => {
+    const strat = [r.first_strategy, r.second_strategy, r.third_strategy].filter(Boolean).join(" / ") || "—";
+    const sale = String(r.is_sale) === "1" ? '<span class="pos">在售</span>' : '<span class="muted">非在售</span>';
+    return `<tr>
+      <td class="muted">${r.rank}</td>
+      <td class="name" title="${esc(r.fund_name)}">${esc(r.fund_name)}</td>
+      <td>${esc(strat)}</td>
+      <td>${esc(r.inception_date || "—")}</td>
+      <td>R${esc(r.risk_level || "—")}</td>
+      <td>${sale}</td>
+      ${showMetric ? `<td class="num">${fmt(r.sort_value)}</td>` : ""}
+    </tr>`;
+  }).join("");
+
+  $("#tableBox").innerHTML = `<table><thead>${head}</thead><tbody>${body}</tbody></table>`;
+  document.querySelectorAll("th[data-sort]").forEach((el) => {
+    el.onclick = () => {
+      const f = el.dataset.sort;
+      if (!f) return;
+      if (S.sort.field === f) S.sort.dir = S.sort.dir === "desc" ? "asc" : "desc";
+      else { S.sort.field = f; S.sort.dir = f === "inception_date" ? "desc" : "desc"; }
+      S.page = 1; query();
+    };
+  });
+}
+
+function renderPager(res) {
+  const p = res.page, n = res.pages || 1;
+  const btn = (t, page, dis) => `<button ${dis ? "disabled" : ""} data-page="${page}">${t}</button>`;
+  $("#pager").innerHTML =
+    btn("上一页", p - 1, p <= 1) +
+    `<span>第 ${p} / ${n} 页</span>` +
+    btn("下一页", p + 1, p >= n);
+  $("#pager").querySelectorAll("button[data-page]").forEach((b) => {
+    b.onclick = () => { S.page = Number(b.dataset.page); query(); };
+  });
+}
+
+$("#btn-reset").onclick = () => {
+  S.sel = { l1: [], l2: [], l3: [], age: "", risk: [], status: [], sale: null,
+         size: [], province: [],
+            metric: null, metricPeriod: "", metricVal: null,
+         excess: null, excessPeriod: "", excessVal: null, labels: [] };
+  S.sort = { field: "inception_date", dir: "desc", period: "" };
+  S.page = 1; renderFilters(); query();
+};
+
+boot();
+</script>
+</body>
+</html>

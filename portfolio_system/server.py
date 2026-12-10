@@ -1,0 +1,641 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Local private-fund screening and portfolio-analysis web server."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import mimetypes
+import sqlite3
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+import pandas as pd
+
+from .analytics import (
+    MetricConfig,
+    _series_from_rows,
+    analyze_portfolio,
+    connect,
+    drawdown_details,
+    interval_metrics,
+    METRIC_VERSION,
+    optimize_portfolio,
+    primary_weekly_returns,
+    series_metrics,
+)
+from .migrations import ensure_schema
+from .integrate import OUT_DB
+from .market_data_engine import market_summary
+
+
+ROOT = Path(__file__).resolve().parent
+STATIC = ROOT / "static"
+
+
+def rows_json(rows: list[sqlite3.Row]) -> list[dict]:
+    return [dict(row) for row in rows]
+
+
+def clean_float(value: object, default: float | None = None) -> float | None:
+    try:
+        number = float(value)
+        return number if math.isfinite(number) else default
+    except (TypeError, ValueError):
+        return default
+
+
+def query_products(params: dict[str, list[str]]) -> dict:
+    def one(name: str, default: str = "") -> str:
+        return (params.get(name) or [default])[0]
+
+    clauses = ["1=1"]
+    values: list[object] = []
+    keyword = one("q").strip()
+    if keyword:
+        clauses.append(
+            "(m.display_name LIKE ? OR m.company LIKE ? OR m.manager LIKE ?)"
+        )
+        values.extend([f"%{keyword}%"] * 3)
+    strategies = [x for x in one("strategy").split(",") if x]
+    if strategies:
+        clauses.append(
+            f"m.strategy IN ({','.join('?' for _ in strategies)})"
+        )
+        values.extend(strategies)
+    source = one("source")
+    if source:
+        clauses.append("m.primary_source=?")
+        values.append(source)
+
+    numeric_filters = {
+        "min_years": ("m.years >= ?", 1.0),
+        "min_obs": ("m.weekly_obs >= ?", 0.0),
+        "min_sharpe": ("m.sharpe >= ?", 0.0),
+        "max_vol": ("m.annual_vol <= ?", 0.0),
+        "min_vol": ("m.annual_vol >= ?", 0.0),
+        "max_dd": ("m.max_drawdown >= ?", -1.0),
+        "min_return": ("m.annual_return >= ?", 0.0),
+        "max_autocorr": ("m.autocorr1 <= ?", 0.0),
+    }
+    for name, (sql, comparison) in numeric_filters.items():
+        raw = one(name)
+        if raw == "":
+            continue
+        value = clean_float(raw)
+        if value is not None and value > comparison:
+            clauses.append(sql)
+            values.append(value)
+    if one("exclude_smoothing") == "1":
+        clauses.append("m.smoothing_flag=0")
+    quality_grades = [
+        value.upper()
+        for value in one("grades").split(",")
+        if value.upper() in {"A", "B", "C", "D"}
+    ]
+    if quality_grades:
+        clauses.append(
+            f"m.data_quality_grade IN ({','.join('?' for _ in quality_grades)})"
+        )
+        values.extend(quality_grades)
+    if one("exclude_concentration") == "1":
+        clauses.append("m.concentration_flag=0")
+
+    analysis_obs = clean_float(one("min_analysis_obs"))
+    if analysis_obs is not None and analysis_obs > 0:
+        clauses.append("m.analysis_obs >= ?")
+        values.append(analysis_obs)
+    min_ex_best_1 = clean_float(one("min_ex_best_1"))
+    if min_ex_best_1 is not None:
+        clauses.append("m.cagr_ex_best_1 >= ?")
+        values.append(min_ex_best_1)
+    max_best_1_share = clean_float(one("max_best_1_share"))
+    if max_best_1_share is not None and max_best_1_share >= 0:
+        clauses.append("m.best_1w_share <= ?")
+        values.append(max_best_1_share)
+
+    sort_fields = {
+        "sharpe", "annual_return", "annual_vol", "max_drawdown", "calmar",
+        "sortino", "years", "nav_count", "es95", "es99", "autocorr1",
+        "cagr_ex_best_1", "best_1w_share", "analysis_obs", "long_gap_rate",
+    }
+    sort = one("sort", "sharpe")
+    if sort not in sort_fields:
+        sort = "sharpe"
+    direction = "ASC" if one("dir").upper() == "ASC" else "DESC"
+    page = max(1, int(clean_float(one("page", "1"), 1) or 1))
+    size = min(200, max(10, int(clean_float(one("size", "50"), 50) or 50)))
+    where = " AND ".join(clauses)
+    conn = connect()
+    total = conn.execute(
+        f"SELECT COUNT(*) FROM product_metrics m WHERE {where}", values
+    ).fetchone()[0]
+    rows = conn.execute(
+        f"""
+        SELECT m.*,p.source_count
+        FROM product_metrics m
+        LEFT JOIN products p ON p.canonical_id=m.canonical_id
+        WHERE {where}
+        ORDER BY m."{sort}" IS NULL, m."{sort}" {direction}, m.display_name
+        LIMIT ? OFFSET ?
+        """,
+        values + [size, (page - 1) * size],
+    ).fetchall()
+    conn.close()
+    return {
+        "total": total,
+        "page": page,
+        "size": size,
+        "rows": rows_json(rows),
+    }
+
+
+def meta_payload() -> dict:
+    conn = connect()
+    universe = conn.execute("SELECT COUNT(*) FROM products").fetchone()[0]
+    source_products = conn.execute("SELECT COUNT(*) FROM source_products").fetchone()[0]
+    cross_source = conn.execute(
+        "SELECT COUNT(*) FROM products WHERE source_count>1"
+    ).fetchone()[0]
+    nav_points = conn.execute("SELECT COUNT(*) FROM nav_history").fetchone()[0]
+    metrics = conn.execute("SELECT COUNT(*) FROM product_metrics").fetchone()[0]
+    date_range = conn.execute(
+        "SELECT MIN(nav_date),MAX(nav_date) FROM nav_history"
+    ).fetchone()
+    long_history = conn.execute(
+        "SELECT COUNT(*) FROM product_metrics WHERE years>=3"
+    ).fetchone()[0]
+    smoothing = conn.execute(
+        "SELECT COUNT(*) FROM product_metrics WHERE smoothing_flag=1"
+    ).fetchone()[0]
+    quality_rows = conn.execute(
+        """
+        SELECT data_quality_grade,COUNT(*)
+        FROM product_metrics
+        GROUP BY data_quality_grade
+        ORDER BY data_quality_grade
+        """
+    ).fetchall()
+    concentration_alerts = conn.execute(
+        "SELECT COUNT(*) FROM product_metrics WHERE concentration_flag=1"
+    ).fetchone()[0]
+    market_series_count = conn.execute(
+        "SELECT COUNT(*) FROM market_series_catalog"
+    ).fetchone()[0]
+    schema_version = conn.execute(
+        "SELECT MAX(version) FROM schema_version"
+    ).fetchone()[0] if conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='schema_version'"
+    ).fetchone() else None
+    source_rows = conn.execute(
+        """
+        SELECT s.source,s.products,s.series_products,s.nav_rows,s.first_date,s.last_date
+        FROM source_stats s
+        ORDER BY s.nav_rows DESC
+        """
+    ).fetchall()
+    strategy_rows = conn.execute(
+        """
+        SELECT strategy,COUNT(*) n,
+               ROUND(AVG(annual_return),4) avg_return,
+               ROUND(AVG(CASE WHEN ABS(sharpe)<=20 THEN sharpe END),3) avg_sharpe
+        FROM product_metrics GROUP BY strategy ORDER BY n DESC
+        """
+    ).fetchall()
+    extreme_sharpe = conn.execute(
+        "SELECT COUNT(*) FROM product_metrics WHERE ABS(sharpe)>20"
+    ).fetchone()[0]
+    conn.close()
+    return {
+        "api_version": "v2",
+        "metric_version": METRIC_VERSION,
+        "schema_version": schema_version,
+        "universe": universe,
+        "source_products": source_products,
+        "cross_source_products": cross_source,
+        "nav_points": nav_points,
+        "metrics": metrics,
+        "long_history": long_history,
+        "smoothing_products": smoothing,
+        "quality_grades": {row[0]: row[1] for row in quality_rows},
+        "concentration_alerts": concentration_alerts,
+        "market_series_count": market_series_count,
+        "extreme_sharpe_products": extreme_sharpe,
+        "date_range": {"first": date_range[0], "last": date_range[1]},
+        "sources": rows_json(source_rows),
+        "strategies": rows_json(strategy_rows),
+        "method": {
+            "merge": "备案号、规范化全名、规范化基础名称的保守匹配",
+            "metrics": "复权净值；按实际披露频率年化；CAGR按实际存续期计算",
+            "risk_free_rate": 0.0,
+            "market_regime": (
+                "独立市场压力使用中证全指全收益滚动104周20%分位；"
+                "产品池横截面代理单独保留，不得混同"
+            ),
+        },
+    }
+
+
+def suggestions_payload() -> dict:
+    conn = connect()
+    candidates = conn.execute(
+        """
+        SELECT m.*,p.source_count
+        FROM product_metrics m
+        JOIN products p ON p.canonical_id=m.canonical_id
+        WHERE m.years>=3
+          AND m.weekly_obs>=156
+          AND m.annual_vol BETWEEN 0.05 AND 0.18
+          AND m.max_drawdown>=-0.20
+          AND m.sharpe>=0.8
+          AND m.smoothing_flag=0
+          AND (m.data_quality_grade IS NULL OR m.data_quality_grade IN ('A','B'))
+        ORDER BY m.sharpe DESC
+        LIMIT 120
+        """
+    ).fetchall()
+    conn.close()
+    if not candidates:
+        return {"rows": []}
+    by_id = {row["canonical_id"]: row for row in candidates}
+    returns = primary_weekly_returns(list(by_id))
+    corr = returns.corr(min_periods=20)
+    selected = [candidates[0]["canonical_id"]]
+    strategy_counts: dict[str, int] = {}
+    strategy_counts[candidates[0]["strategy"]] = 1
+    remaining = {row["canonical_id"] for row in candidates[1:]}
+
+    while remaining and len(selected) < 10:
+        best_id = None
+        best_score = float("inf")
+        for canonical_id in remaining:
+            row = by_id[canonical_id]
+            correlations = []
+            for chosen in selected:
+                value = corr.loc[canonical_id, chosen] if (
+                    canonical_id in corr.index and chosen in corr.columns
+                ) else math.nan
+                correlations.append(
+                    abs(float(value)) if math.isfinite(float(value)) else 0.30
+                )
+            avg_corr = sum(correlations) / len(correlations)
+            strategy_penalty = 0.08 * strategy_counts.get(row["strategy"], 0)
+            score = avg_corr + strategy_penalty
+            if score < best_score:
+                best_score = score
+                best_id = canonical_id
+        if best_id is None:
+            break
+        selected.append(best_id)
+        remaining.remove(best_id)
+        strategy = by_id[best_id]["strategy"]
+        strategy_counts[strategy] = strategy_counts.get(strategy, 0) + 1
+
+    return {
+        "rows": [dict(by_id[canonical_id]) for canonical_id in selected],
+        "mean_abs_correlation": _mean_pair_abs_corr(corr, selected),
+    }
+
+
+def _mean_pair_abs_corr(corr, ids: list[str]) -> float | None:
+    values = []
+    for index, left in enumerate(ids):
+        for right in ids[index + 1:]:
+            try:
+                value = float(corr.loc[left, right])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if math.isfinite(value):
+                values.append(abs(value))
+    return sum(values) / len(values) if values else None
+
+
+def product_payload(canonical_id: str) -> dict:
+    conn = connect()
+    product = conn.execute(
+        """
+        SELECT * FROM products WHERE canonical_id=?
+        """,
+        (canonical_id,),
+    ).fetchone()
+    if product is None:
+        conn.close()
+        raise KeyError(canonical_id)
+    metrics_row = conn.execute(
+        "SELECT * FROM product_metrics WHERE canonical_id=?",
+        (canonical_id,),
+    ).fetchone()
+    rows = conn.execute(
+        """
+        SELECT n.nav_date,n.unit_nav,n.acc_nav,n.adj_nav,n.quality
+        FROM products p
+        JOIN nav_history n
+          ON n.source=p.primary_source AND n.source_id=p.primary_source_id
+        WHERE p.canonical_id=? ORDER BY n.nav_date
+        """,
+        (canonical_id,),
+    ).fetchall()
+    conn.close()
+    product_data = dict(product)
+    if metrics_row is not None:
+        product_data.update({
+            f"metric_{key}": metrics_row[key]
+            for key in metrics_row.keys()
+            if key not in product_data
+        })
+    series = _series_from_rows(
+        [(row["nav_date"], row["adj_nav"]) for row in rows]
+    )
+    summary = series_metrics(series) if not series.empty else None
+    if summary:
+        summary.pop("weekly_series", None)
+    intervals = interval_metrics(series) if not series.empty else []
+    curve = []
+    if not series.empty:
+        rebased = series / float(series.iloc[0])
+        running = rebased.cummax()
+        drawdown = rebased / running - 1
+        frame = pd.DataFrame({
+            "date": rebased.index,
+            "nav_index": rebased.to_numpy(),
+            "drawdown": drawdown.to_numpy(),
+        })
+        stride = max(1, len(frame) // 800)
+        frame = frame.iloc[::stride]
+        if len(frame) == 0 or frame.iloc[-1]["date"] != rebased.index[-1]:
+            frame = pd.concat([
+                frame,
+                pd.DataFrame([{
+                    "date": rebased.index[-1],
+                    "nav_index": float(rebased.iloc[-1]),
+                    "drawdown": float(drawdown.iloc[-1]),
+                }]),
+            ], ignore_index=True)
+        curve = [
+            {
+                "date": pd.Timestamp(row["date"]).strftime("%Y-%m-%d"),
+                "nav_index": float(row["nav_index"]),
+                "drawdown": float(row["drawdown"]),
+            }
+            for _, row in frame.iterrows()
+        ]
+    drawdown = drawdown_details(series) if not series.empty else None
+    stride = max(1, len(rows) // 500)
+    sampled = rows[::stride]
+    if rows and sampled[-1]["nav_date"] != rows[-1]["nav_date"]:
+        sampled.append(rows[-1])
+    return {
+        "api_version": "v2",
+        "metric_version": METRIC_VERSION,
+        "product": product_data,
+        "summary": summary,
+        "intervals": intervals,
+        "drawdown": drawdown,
+        "curve": curve,
+        "series": rows_json(sampled),
+    }
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "PrivatePortfolio/1.0"
+
+    def log_message(self, fmt: str, *args: object) -> None:
+        print("%s - %s" % (self.address_string(), fmt % args), flush=True)
+
+    def send_json(self, payload: object, status: int = 200) -> None:
+        body = json.dumps(
+            payload, ensure_ascii=False, allow_nan=False, separators=(",", ":")
+        ).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def serve_file(self, path: Path) -> None:
+        if not path.exists() or not path.is_file():
+            self.send_error(HTTPStatus.NOT_FOUND)
+            return
+        data = path.read_bytes()
+        content_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", content_type + "; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self) -> None:
+        parsed = urlparse(self.path)
+        if parsed.path == "/":
+            self.serve_file(STATIC / "index.html")
+            return
+        if parsed.path.startswith("/static/"):
+            self.serve_file(STATIC / parsed.path.removeprefix("/static/"))
+            return
+        if parsed.path == "/api/health":
+            self.send_json({"ok": OUT_DB.exists(), "database": str(OUT_DB)})
+            return
+        if parsed.path == "/api/meta":
+            self.send_json(meta_payload())
+            return
+        if parsed.path == "/api/products":
+            self.send_json(query_products(parse_qs(parsed.query)))
+            return
+        if parsed.path == "/api/suggestions":
+            self.send_json(suggestions_payload())
+            return
+        if parsed.path == "/api/v2/market/series":
+            self.send_json(market_summary())
+            return
+        if parsed.path == "/api/v2/market/series/detail":
+            query = parse_qs(parsed.query)
+            series_id = (query.get("series_id") or [""])[0]
+            if not series_id:
+                self.send_json(
+                    {"api_version": "v2", "error": "缺少 series_id"},
+                    400,
+                )
+                return
+            limit = min(
+                10000,
+                max(10, int(clean_float((query.get("limit") or ["2000"])[0], 2000) or 2000)),
+            )
+            conn = connect()
+            catalog = conn.execute(
+                "SELECT * FROM market_series_catalog WHERE series_id=?",
+                (series_id,),
+            ).fetchone()
+            rows = conn.execute(
+                """
+                SELECT trade_date,return_value,close_value,source,frequency
+                FROM market_series
+                WHERE series_id=?
+                ORDER BY trade_date DESC
+                LIMIT ?
+                """,
+                (series_id, limit),
+            ).fetchall()
+            conn.close()
+            if catalog is None:
+                self.send_json(
+                    {"api_version": "v2", "error": "指数序列不存在"},
+                    404,
+                )
+                return
+            self.send_json({
+                "api_version": "v2",
+                "catalog": dict(catalog),
+                "rows": list(reversed(rows_json(rows))),
+            })
+            return
+        if parsed.path == "/api/v2/correlation":
+            query = parse_qs(parsed.query)
+            ids = [
+                value
+                for value in ",".join(query.get("ids", [])).split(",")
+                if value
+            ]
+            try:
+                result = analyze_portfolio(
+                    ids,
+                    missing_policy=(query.get("missing_policy") or ["strict"])[0],
+                )
+                self.send_json({
+                    "api_version": "v2",
+                    "metric_version": result.get("metric_version"),
+                    "as_of": result.get("as_of"),
+                    "observations": result.get("observations"),
+                    "ids": result.get("ids"),
+                    "correlation": result.get("correlation"),
+                    "data_quality": result.get("data_quality"),
+                    "stress": result.get("stress"),
+                    "market_exposure": result.get("market_exposure"),
+                    "market_catalog": result.get("market_catalog"),
+                    "correlation_diagnostics": result.get(
+                        "correlation_diagnostics"
+                    ),
+                    "warnings": result.get("warnings", []),
+                })
+            except ValueError as exc:
+                self.send_json(
+                    {"api_version": "v2", "error": str(exc), "code": "INVALID_INPUT"},
+                    400,
+                )
+            return
+        if parsed.path.startswith("/api/v2/product/"):
+            parts = parsed.path.strip("/").split("/")
+            if len(parts) == 5 and parts[-1] == "quality":
+                canonical_id = parts[-2]
+                conn = connect()
+                row = conn.execute(
+                    """
+                    SELECT * FROM product_metrics
+                    WHERE canonical_id=?
+                    """,
+                    (canonical_id,),
+                ).fetchone()
+                events = conn.execute(
+                    """
+                    SELECT event_date,event_type,severity,details_json
+                    FROM data_quality_events
+                    WHERE canonical_id=? ORDER BY event_date DESC
+                    LIMIT 200
+                    """,
+                    (canonical_id,),
+                ).fetchall()
+                conn.close()
+                if row is None:
+                    self.send_json(
+                        {"api_version": "v2", "error": "产品不存在"}, 404
+                    )
+                else:
+                    self.send_json({
+                        "api_version": "v2",
+                        "metric_version": METRIC_VERSION,
+                        "product": dict(row),
+                        "quality_events": rows_json(events),
+                    })
+                return
+        if parsed.path.startswith("/api/product/"):
+            canonical_id = parsed.path.rsplit("/", 1)[-1]
+            try:
+                self.send_json(product_payload(canonical_id))
+            except KeyError:
+                self.send_json({"error": "产品不存在"}, 404)
+            return
+        self.send_error(HTTPStatus.NOT_FOUND)
+
+    def do_POST(self) -> None:
+        parsed = urlparse(self.path)
+        if parsed.path not in (
+            "/api/analyze",
+            "/api/optimize",
+            "/api/v2/portfolio/analyze",
+            "/api/v2/portfolio/optimize",
+        ):
+            self.send_error(HTTPStatus.NOT_FOUND)
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            body = json.loads(self.rfile.read(length) or b"{}")
+            ids = [str(x) for x in body.get("ids", [])]
+            if not 2 <= len(ids) <= 20:
+                raise ValueError("请选择 2 至 20 只产品")
+            risk_free = float(body.get("risk_free_rate", 0.0))
+            if parsed.path in ("/api/analyze", "/api/v2/portfolio/analyze"):
+                weights = body.get("weights")
+                weights = [float(x) for x in weights] if weights else None
+                result = analyze_portfolio(
+                    ids,
+                    weights=weights,
+                    risk_free_rate=risk_free,
+                    correlation_shock=float(body.get("correlation_shock", 0.35)),
+                    missing_policy=str(body.get("missing_policy", "strict")),
+                )
+            else:
+                result = optimize_portfolio(
+                    ids,
+                    risk_free_rate=risk_free,
+                    max_weight=float(body.get("max_weight", 0.35)),
+                    mdd_limit=float(body.get("mdd_limit", 0.20)),
+                    es95_limit=float(body.get("es95_limit", 0.08)),
+                    es99_limit=float(body.get("es99_limit", 0.15)),
+                    samples=int(body.get("samples", 12000)),
+                    random_seed=int(body.get("random_seed", 42)),
+                )
+            self.send_json(result)
+        except (ValueError, TypeError, json.JSONDecodeError) as exc:
+            self.send_json({"error": str(exc)}, 400)
+        except Exception as exc:
+            print(f"请求失败: {exc!r}", flush=True)
+            self.send_json({"error": f"计算失败: {exc}"}, 500)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8766)
+    args = parser.parse_args()
+    if not OUT_DB.exists():
+        raise SystemExit(
+            f"统一数据库不存在: {OUT_DB}\n"
+            "请先运行 python -m portfolio_system.integrate --build"
+        )
+    migration_conn = connect(readonly=False)
+    try:
+        ensure_schema(migration_conn)
+    finally:
+        migration_conn.close()
+    server = ThreadingHTTPServer((args.host, args.port), Handler)
+    print(f"私募筛选与组合分析系统: http://{args.host}:{args.port}")
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

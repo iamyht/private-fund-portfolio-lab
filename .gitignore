@@ -1,0 +1,48 @@
+.venv/
+.browser-profile/
+.chrome-cdp-profile/
+__pycache__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.pyc
+*.pyo
+
+# Generated data, databases, exports and rollback snapshots
+data/*
+!data/glyph_templates.json
+backups/
+release/
+funds.db
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.parquet
+*.gz
+*.zip
+*.log
+
+# Browser and research artifacts
+.workbuddy/
+_probe/*
+!_probe/auto_probe_batch.py
+*.dmp
+*.pma
+$null
+
+# Local secrets and credentials
+.env
+.env.*
+*.pem
+*.key
+cookies*.json
+secrets*.json
+
+# OS/editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

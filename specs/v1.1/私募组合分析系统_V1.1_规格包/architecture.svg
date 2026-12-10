@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="980" viewBox="0 0 1500 980">
+<defs><style>
+.t{font-family:'Microsoft YaHei','Noto Sans CJK SC',sans-serif;fill:#172033}.h{font-size:22px;font-weight:700}.s{font-size:16px}.m{font-size:14px}.box{fill:#f7f9fc;stroke:#64748b;stroke-width:1.6;rx:12}.blue{fill:#eaf2ff;stroke:#3973c6}.green{fill:#eaf7ef;stroke:#39865b}.orange{fill:#fff4e5;stroke:#c17a20}.purple{fill:#f2edff;stroke:#7556b8}.line{stroke:#52657c;stroke-width:2;fill:none;marker-end:url(#a)}.dash{stroke-dasharray:7 6}
+</style><marker id="a" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L9,3 L0,6 Z" fill="#52657c"/></marker></defs>
+<text x="750" y="42" text-anchor="middle" class="t h">私募组合分析系统 V1.1 — 增量升级架构</text>
+<!-- sources -->
+<rect x="40" y="90" width="300" height="180" class="box blue"/><text x="190" y="122" text-anchor="middle" class="t h">数据来源层</text><text x="65" y="157" class="t s">• 私募排排 / 金斧子 / 和讯 / 雪球</text><text x="65" y="187" class="t s">• 原始净值、复权净值、产品元数据</text><text x="65" y="217" class="t s">• 独立指数 / 利率 / 市场状态（可选）</text><text x="65" y="247" class="t m">来源、披露时间、质量与授权信息</text>
+<rect x="410" y="90" width="310" height="180" class="box green"/><text x="565" y="122" text-anchor="middle" class="t h">数据治理与标准化</text><text x="435" y="157" class="t s">• 实体合并与主序列选择</text><text x="435" y="187" class="t s">• 披露频率识别 / 陈旧净值检测</text><text x="435" y="217" class="t s">• 异常、重复、缺失事件</text><text x="435" y="247" class="t m">A/B/C/D质量等级；不静默填充</text>
+<rect x="790" y="90" width="300" height="180" class="box orange"/><text x="940" y="122" text-anchor="middle" class="t h">收益与风险计算引擎</text><text x="815" y="157" class="t s">• 几何 / 算术收益与标准Sharpe</text><text x="815" y="187" class="t s">• 偏度峰度 / VaR / ES / MDD</text><text x="815" y="217" class="t s">• 滚动指标 / 波动聚集 / 集中度</text><text x="815" y="247" class="t m">版本化指标、样本范围、参数可追溯</text>
+<rect x="1160" y="90" width="300" height="180" class="box purple"/><text x="1310" y="122" text-anchor="middle" class="t h">决策分析层</text><text x="1185" y="157" class="t s">• 产品筛选 / 深度分析</text><text x="1185" y="187" class="t s">• 相关性 / 尾部依赖 / 因子风险</text><text x="1185" y="217" class="t s">• 组合风险 / 多目标优化</text><text x="1185" y="247" class="t m">Walk-Forward / 压力测试 / 报告</text>
+<path d="M340 180 H410 M720 180 H790 M1090 180 H1160" class="line"/>
+<!-- persistence -->
+<rect x="80" y="360" width="390" height="210" class="box"/><text x="275" y="395" text-anchor="middle" class="t h">SQLite 持久化层（兼容扩展）</text><text x="110" y="435" class="t s">V1.0保留：products / nav_history</text><text x="110" y="465" class="t s">product_metrics / market_proxy / source_* </text><text x="110" y="505" class="t s">V1.1新增：product_metrics_v2 / metric_runs</text><text x="110" y="535" class="t s">market_series / regimes / quality_events</text>
+<rect x="555" y="360" width="390" height="210" class="box"/><text x="750" y="395" text-anchor="middle" class="t h">组合与验证结果库</text><text x="585" y="435" class="t s">portfolio_runs / portfolio_weights</text><text x="585" y="465" class="t s">walk_forward_runs / walk_forward_folds</text><text x="585" y="505" class="t s">参数快照 / 数据快照 / 计算日志</text><text x="585" y="535" class="t m">结果可重算、可审计、可回滚</text>
+<rect x="1030" y="360" width="390" height="210" class="box blue"/><text x="1225" y="395" text-anchor="middle" class="t h">服务/API层（兼容）</text><text x="1060" y="435" class="t s">V1.0 API继续保留</text><text x="1060" y="465" class="t s">/api/v2/product /correlation</text><text x="1060" y="495" class="t s">/portfolio/analyze /optimize</text><text x="1060" y="525" class="t s">/walk-forward /run/{id}</text>
+<path d="M565 270 V320 H275 V360 M940 270 V320 H750 V360 M1310 270 V320 H1225 V360" class="line"/>
+<!-- UI -->
+<rect x="220" y="680" width="1060" height="190" class="box purple"/><text x="750" y="718" text-anchor="middle" class="t h">前端呈现层（保留三页，新增三页）</text>
+<text x="270" y="760" class="t s">数据总览</text><text x="430" y="760" class="t s">产品筛选</text><text x="590" y="760" class="t s">产品深度分析（新增）</text><text x="830" y="760" class="t s">相关性分析（新增）</text><text x="1050" y="760" class="t s">组合实验室</text>
+<text x="530" y="810" class="t s">组合优化与样本外验证（新增）</text>
+<path d="M1225 570 V625 H750 V680" class="line"/>
+<text x="750" y="930" text-anchor="middle" class="t m">核心原则：V1.0原表/API保留；V1.1新表并行计算；通过验收后切换；任何硬约束失败均不得标记为可行。</text>
+</svg>
