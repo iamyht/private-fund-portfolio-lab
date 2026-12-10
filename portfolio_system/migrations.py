@@ -6,7 +6,7 @@ import sqlite3
 from datetime import datetime, timezone
 
 
-CURRENT_SCHEMA_VERSION = 5
+CURRENT_SCHEMA_VERSION = 6
 
 
 EXTRA_PRODUCT_METRIC_COLUMNS = {
@@ -170,6 +170,71 @@ def ensure_schema(conn: sqlite3.Connection) -> int:
           imported_at TEXT NOT NULL
         );
 
+        CREATE TABLE IF NOT EXISTS screening_presets(
+          preset_id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          group_type TEXT NOT NULL,
+          is_system INTEGER NOT NULL,
+          enabled INTEGER NOT NULL,
+          parameter_version TEXT NOT NULL,
+          parameters_json TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS screening_runs(
+          run_id TEXT PRIMARY KEY,
+          preset_id TEXT NOT NULL,
+          preset_name TEXT NOT NULL,
+          group_type TEXT NOT NULL,
+          parameters_json TEXT NOT NULL,
+          parameter_hash TEXT NOT NULL,
+          metric_version TEXT NOT NULL,
+          schema_version INTEGER NOT NULL,
+          data_cutoff TEXT,
+          data_fingerprint TEXT NOT NULL,
+          sample_start TEXT,
+          sample_end TEXT,
+          product_count INTEGER NOT NULL,
+          passed_count INTEGER NOT NULL,
+          rejected_count INTEGER NOT NULL,
+          pending_count INTEGER NOT NULL,
+          summary_json TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS screening_results(
+          run_id TEXT NOT NULL,
+          canonical_id TEXT NOT NULL,
+          group_type TEXT NOT NULL,
+          status TEXT NOT NULL,
+          rank INTEGER,
+          metrics_json TEXT NOT NULL,
+          checks_json TEXT NOT NULL,
+          failure_reasons_json TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          PRIMARY KEY(run_id, canonical_id)
+        );
+
+        CREATE TABLE IF NOT EXISTS screening_groups(
+          run_id TEXT NOT NULL,
+          canonical_id TEXT NOT NULL,
+          assigned_group TEXT NOT NULL,
+          status TEXT NOT NULL,
+          primary_reason TEXT,
+          metrics_json TEXT NOT NULL,
+          PRIMARY KEY(run_id, canonical_id)
+        );
+
+        CREATE TABLE IF NOT EXISTS portfolio_group_links(
+          portfolio_run_id INTEGER NOT NULL,
+          screening_run_id TEXT NOT NULL,
+          canonical_id TEXT NOT NULL,
+          group_type TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          PRIMARY KEY(portfolio_run_id, canonical_id)
+        );
+
         CREATE TABLE IF NOT EXISTS market_regimes(
           trade_date TEXT NOT NULL,
           method TEXT NOT NULL,
@@ -270,6 +335,18 @@ def ensure_schema(conn: sqlite3.Connection) -> int:
         conn.execute(
             "INSERT INTO migration_log(version,status,details,logged_at) VALUES(5,'success',?,?)",
             ("Added independent market series catalog and import runs", _now()),
+        )
+    already = conn.execute(
+        "SELECT 1 FROM schema_version WHERE version=6"
+    ).fetchone()
+    if not already:
+        conn.execute(
+            "INSERT INTO schema_version VALUES(6,?,?)",
+            (_now(), "V1.1.1 multi-volatility screening and group portfolios"),
+        )
+        conn.execute(
+            "INSERT INTO migration_log(version,status,details,logged_at) VALUES(6,'success',?,?)",
+            ("Added screening presets, runs, results and group links", _now()),
         )
     conn.execute(f"PRAGMA user_version={CURRENT_SCHEMA_VERSION}")
     conn.commit()

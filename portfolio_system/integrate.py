@@ -31,6 +31,26 @@ OUT_DB = Path(
 ).resolve()
 TMP_DB = OUT_DB.with_name(OUT_DB.stem + ".building.db")
 
+PRESERVED_EXTENSION_TABLES = (
+    "schema_version",
+    "migration_log",
+    "metric_runs",
+    "data_quality_events",
+    "market_series",
+    "market_series_catalog",
+    "market_import_runs",
+    "market_regimes",
+    "portfolio_runs",
+    "portfolio_weights",
+    "walk_forward_runs",
+    "walk_forward_folds",
+    "screening_presets",
+    "screening_runs",
+    "screening_results",
+    "screening_groups",
+    "portfolio_group_links",
+)
+
 SOURCE_DBS = {
     "hexun_products": Path(r"D:\mysw\和讯私募\data\licaike_private.db"),
     "hexun_nav": Path(r"D:\mysw\和讯私募\data\nav_history.db"),
@@ -817,6 +837,53 @@ def verify(conn: sqlite3.Connection) -> None:
     print(f"  日期区间: {date_range[0]} ~ {date_range[1]}")
 
 
+def preserve_extension_tables(
+    conn: sqlite3.Connection,
+    source_db: Path = OUT_DB,
+) -> list[str]:
+    """Carry additive analysis/audit tables across a full core rebuild."""
+    if not source_db.exists():
+        return []
+    conn.execute("ATTACH DATABASE ? AS previous", (str(source_db),))
+    copied = []
+    try:
+        existing = {
+            row[0]
+            for row in conn.execute(
+                "SELECT name FROM previous.sqlite_master WHERE type='table'"
+            )
+        }
+        for table in PRESERVED_EXTENSION_TABLES:
+            if table not in existing:
+                continue
+            create_sql = conn.execute(
+                """
+                SELECT sql FROM previous.sqlite_master
+                WHERE type='table' AND name=?
+                """,
+                (table,),
+            ).fetchone()[0]
+            if not create_sql:
+                continue
+            conn.execute(create_sql)
+            columns = [
+                row[1]
+                for row in conn.execute(f'PRAGMA previous.table_info("{table}")')
+            ]
+            quoted = ",".join(f'"{column}"' for column in columns)
+            conn.execute(
+                f"""
+                INSERT OR REPLACE INTO main."{table}"({quoted})
+                SELECT {quoted} FROM previous."{table}"
+                """
+            )
+            copied.append(table)
+        conn.commit()
+    finally:
+        conn.execute("DETACH DATABASE previous")
+    return copied
+
+
 def build() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     for path in (TMP_DB, Path(str(TMP_DB) + "-wal"), Path(str(TMP_DB) + "-shm")):
@@ -839,6 +906,12 @@ def build() -> None:
     import_ppw(conn, lookup)
     print("6. 建立序列目录和主序列", flush=True)
     finalize(conn, counts)
+    copied = preserve_extension_tables(conn)
+    if copied:
+        print(
+            f"7. 保留扩展分析表: {len(copied)} 张",
+            flush=True,
+        )
     verify(conn)
     conn.close()
     os.replace(TMP_DB, OUT_DB)

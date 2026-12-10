@@ -1393,6 +1393,66 @@ def _market_exposure(
     return output
 
 
+def _volatility_group(value: object) -> str:
+    number = _safe_number(value)
+    if number is None or number < 0:
+        return "pending"
+    if number <= 0.08:
+        return "low"
+    if number <= 0.15:
+        return "mid"
+    if number <= 0.25:
+        return "high"
+    return "out_of_range"
+
+
+def _group_analysis(
+    ids: list[str],
+    weights: np.ndarray,
+    contributions: np.ndarray,
+    product_returns: pd.DataFrame,
+) -> dict:
+    conn = connect()
+    try:
+        placeholders = ",".join("?" for _ in ids)
+        rows = conn.execute(
+            f"""
+            SELECT canonical_id,annual_vol FROM product_metrics
+            WHERE canonical_id IN ({placeholders})
+            """,
+            ids,
+        ).fetchall()
+    finally:
+        conn.close()
+    volatility = {
+        row["canonical_id"]: row["annual_vol"] for row in rows
+    }
+    group_map = {
+        canonical_id: _volatility_group(volatility.get(canonical_id))
+        for canonical_id in ids
+    }
+    annualized_mean = product_returns.mean() * WEEKS
+    groups: dict[str, dict] = {}
+    for index, canonical_id in enumerate(ids):
+        group_type = group_map[canonical_id]
+        item = groups.setdefault(group_type, {
+            "weight": 0.0,
+            "risk_contribution": 0.0,
+            "arithmetic_return_contribution": 0.0,
+            "product_count": 0,
+        })
+        item["weight"] += float(weights[index])
+        item["risk_contribution"] += float(contributions[index])
+        item["arithmetic_return_contribution"] += float(
+            weights[index] * annualized_mean[canonical_id]
+        )
+        item["product_count"] += 1
+    return {
+        "by_product": group_map,
+        "by_group": groups,
+    }
+
+
 def analyze_portfolio(
     ids: list[str],
     weights: list[float] | None = None,
@@ -1537,6 +1597,12 @@ def analyze_portfolio(
     ).fetchall()
     conn.close()
     meta = {row["canonical_id"]: dict(row) for row in meta_rows}
+    group_analysis = _group_analysis(
+        available,
+        weights_array,
+        contributions,
+        returns[available],
+    )
     return {
         "api_version": "v2",
         "metric_version": config.metric_version,
@@ -1561,6 +1627,7 @@ def analyze_portfolio(
             "market_stress_observations": len(independent_stress_dates),
         },
         "market_exposure": market_exposure,
+        "group_analysis": group_analysis,
         "correlation_diagnostics": {
             "parameters": correlation_diagnostics["parameters"],
             "top_changes": correlation_diagnostics["top_changes"],

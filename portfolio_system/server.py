@@ -31,6 +31,18 @@ from .analytics import (
 from .migrations import ensure_schema
 from .integrate import OUT_DB
 from .market_data_engine import market_summary
+from .screening_engine import (
+    compare_group_portfolios,
+    delete_custom_preset,
+    export_run_csv,
+    get_screening_run,
+    latest_group_candidates,
+    latest_group_runs,
+    list_presets,
+    run_all_system_presets,
+    run_screening,
+    save_custom_preset,
+)
 
 
 ROOT = Path(__file__).resolve().parent
@@ -417,6 +429,23 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def send_download(
+        self,
+        filename: str,
+        body: bytes,
+        content_type: str,
+    ) -> None:
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", content_type)
+        self.send_header(
+            "Content-Disposition",
+            f'attachment; filename="{filename}"',
+        )
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
     def serve_file(self, path: Path) -> None:
         if not path.exists() or not path.is_file():
             self.send_error(HTTPStatus.NOT_FOUND)
@@ -449,6 +478,62 @@ class Handler(BaseHTTPRequestHandler):
             return
         if parsed.path == "/api/suggestions":
             self.send_json(suggestions_payload())
+            return
+        if parsed.path == "/api/screening/presets":
+            self.send_json({"presets": list_presets()})
+            return
+        if parsed.path == "/api/screening/groups":
+            self.send_json(latest_group_runs())
+            return
+        if parsed.path == "/api/screening/results":
+            query = parse_qs(parsed.query)
+            run_id = (query.get("run_id") or [""])[0]
+            if not run_id:
+                self.send_json({"error": "缺少 run_id"}, 400)
+                return
+            try:
+                payload = get_screening_run(
+                    run_id,
+                    status=(query.get("status") or [None])[0],
+                    limit=int((query.get("limit") or ["5000"])[0]),
+                )
+                self.send_json(payload)
+            except KeyError:
+                self.send_json({"error": "筛选运行不存在"}, 404)
+            except (TypeError, ValueError) as exc:
+                self.send_json({"error": str(exc)}, 400)
+            return
+        if parsed.path == "/api/screening/group-candidates":
+            query = parse_qs(parsed.query)
+            group_type = (query.get("group_type") or ["mid"])[0]
+            if group_type not in {"low", "mid", "high"}:
+                self.send_json({"error": "无效波动率分组"}, 400)
+                return
+            rows = latest_group_candidates(
+                group_type,
+                limit=int((query.get("limit") or ["20"])[0]),
+                status=(query.get("status") or ["passed"])[0],
+            )
+            self.send_json({"group_type": group_type, "rows": rows})
+            return
+        if parsed.path == "/api/screening/compare-groups":
+            self.send_json(compare_group_portfolios())
+            return
+        if parsed.path == "/api/screening/export":
+            query = parse_qs(parsed.query)
+            run_id = (query.get("run_id") or [""])[0]
+            if not run_id:
+                self.send_json({"error": "缺少 run_id"}, 400)
+                return
+            try:
+                filename, text = export_run_csv(run_id)
+                self.send_download(
+                    filename,
+                    ("\ufeff" + text).encode("utf-8"),
+                    "text/csv; charset=utf-8",
+                )
+            except KeyError:
+                self.send_json({"error": "筛选运行不存在"}, 404)
             return
         if parsed.path == "/api/v2/market/series":
             self.send_json(market_summary())
@@ -578,12 +663,48 @@ class Handler(BaseHTTPRequestHandler):
             "/api/optimize",
             "/api/v2/portfolio/analyze",
             "/api/v2/portfolio/optimize",
+            "/api/screening/run",
+            "/api/screening/run-all",
+            "/api/screening/presets",
         ):
             self.send_error(HTTPStatus.NOT_FOUND)
             return
         try:
             length = int(self.headers.get("Content-Length", "0"))
             body = json.loads(self.rfile.read(length) or b"{}")
+            if parsed.path == "/api/screening/run":
+                preset_id = str(body.get("preset_id", ""))
+                if not preset_id:
+                    raise ValueError("缺少 preset_id")
+                self.send_json(
+                    run_screening(
+                        preset_id,
+                        parameter_overrides=body.get("parameters"),
+                    )
+                )
+                return
+            if parsed.path == "/api/screening/run-all":
+                self.send_json(run_all_system_presets())
+                return
+            if parsed.path == "/api/screening/presets":
+                action = str(body.get("action", "create"))
+                if action in {"create", "update"}:
+                    preset = save_custom_preset(
+                        name=str(body.get("name", "")),
+                        group_type=str(body.get("group_type", "mid")),
+                        parameters=body.get("parameters") or {},
+                        preset_id=body.get("preset_id"),
+                        enabled=bool(body.get("enabled", True)),
+                    )
+                    self.send_json({"preset": preset})
+                elif action == "delete":
+                    deleted = delete_custom_preset(
+                        str(body.get("preset_id", ""))
+                    )
+                    self.send_json({"deleted": deleted})
+                else:
+                    raise ValueError("不支持的自定义预设操作")
+                return
             ids = [str(x) for x in body.get("ids", [])]
             if not 2 <= len(ids) <= 20:
                 raise ValueError("请选择 2 至 20 只产品")

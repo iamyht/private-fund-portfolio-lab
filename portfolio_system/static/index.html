@@ -179,6 +179,7 @@ input[type=range]{width:100%;accent-color:var(--accent)}
   <nav class="tabs">
     <button class="tab on" data-page="overview">数据总览</button>
     <button class="tab" data-page="screener">产品筛选</button>
+    <button class="tab" data-page="groups">多波动筛选</button>
     <button class="tab" data-page="lab">组合实验室</button>
   </nav>
 
@@ -281,11 +282,87 @@ input[type=range]{width:100%;accent-color:var(--accent)}
     </div>
   </section>
 
+  <section class="page" id="page-groups">
+    <div class="cards" id="screeningCards"></div>
+    <div class="layout" style="margin-top:16px">
+      <aside class="panel pad filters">
+        <h2 style="margin-bottom:15px">筛选预设</h2>
+        <div class="field"><label>选择预设</label><select id="screeningPreset"></select></div>
+        <div class="two">
+          <div class="field"><label>波动率下限</label><input id="sg-volmin" type="number" step="0.01"></div>
+          <div class="field"><label>波动率上限</label><input id="sg-volmax" type="number" step="0.01"></div>
+        </div>
+        <div class="two">
+          <div class="field"><label>最低 CAGR</label><input id="sg-cagr" type="number" step="0.01"></div>
+          <div class="field"><label>最低 Sharpe</label><input id="sg-sharpe" type="number" step="0.1"></div>
+        </div>
+        <div class="two">
+          <div class="field"><label>最大 MDD</label><input id="sg-mdd" type="number" step="0.01"></div>
+          <div class="field"><label>最大 ES95</label><input id="sg-es95" type="number" step="0.005"></div>
+        </div>
+        <div class="two">
+          <div class="field"><label>最低周观测</label><input id="sg-obs" type="number" step="26"></div>
+          <div class="field"><label>数据质量</label><select id="sg-grades">
+            <option value="A,B">A/B</option><option value="A">仅 A</option><option value="A,B,C">A/B/C</option>
+          </select></div>
+        </div>
+        <label class="check"><input id="sg-concentration" type="checkbox"> 排除收益集中度警示</label>
+        <label class="check"><input id="sg-enabled" type="checkbox" checked> 启用当前预设</label>
+        <div class="actions">
+          <button class="btn primary" id="btn-screen-run">运行当前预设</button>
+          <button class="btn blue" id="btn-screen-all">扫描三组</button>
+        </div>
+        <div class="actions" style="margin-top:8px">
+          <button class="btn" id="btn-screen-reset">恢复默认</button>
+          <button class="btn" id="btn-screen-save">另存自定义</button>
+        </div>
+        <button class="btn" id="btn-screen-delete" style="width:100%;margin-top:8px">删除当前自定义预设</button>
+        <button class="btn" id="btn-screen-json" style="width:100%;margin-top:8px">导出当前预设 JSON</button>
+        <div class="help" style="margin-top:12px">系统默认预设不可覆盖。候选池只执行硬性准入，不自动放宽门槛。</div>
+      </aside>
+      <div class="panel">
+        <div class="toolbar">
+          <div><b id="screeningTitle">三组候选池</b> <span class="muted small" id="screeningMeta"></span></div>
+          <div class="actions">
+            <select class="btn" id="screeningStatus">
+              <option value="">全部结果</option><option value="passed">合格</option>
+              <option value="rejected">不合格</option><option value="pending">待评估</option>
+            </select>
+            <button class="btn small" id="btn-screen-export">导出 CSV</button>
+          </div>
+        </div>
+        <div class="tablewrap">
+          <table>
+            <thead><tr>
+              <th>产品</th><th>分组</th><th>状态</th><th>CAGR</th><th>波动</th>
+              <th>Sharpe</th><th>MDD</th><th>ES95</th><th>质量</th><th>排名</th><th>淘汰/待评估原因</th><th></th>
+            </tr></thead>
+            <tbody id="screeningRows"></tbody>
+          </table>
+        </div>
+        <div class="notice" id="screeningSummary"></div>
+      </div>
+    </div>
+    <div class="panel pad" style="margin-top:16px">
+      <div class="toolbar">
+        <div><h2 style="margin:0">三组组合横向比较</h2><div class="muted small">各组最新筛选结果前若干合格产品等权组合；仅作研究对照。</div></div>
+        <button class="btn primary" id="btn-compare-groups">生成比较报告</button>
+      </div>
+      <div id="groupComparison" style="overflow:auto"></div>
+      <div class="notice" id="groupComparisonNotice"></div>
+    </div>
+  </section>
+
   <section class="page" id="page-lab">
     <div class="lab">
       <aside class="panel pad">
         <h2>组合篮子</h2>
         <div class="muted small" style="margin:5px 0 13px">2–20 只产品，权重自动归一化。</div>
+        <div class="actions" style="margin-bottom:10px">
+          <button class="btn small" data-load-group="low">载入低波池</button>
+          <button class="btn small" data-load-group="mid">载入中波池</button>
+          <button class="btn small" data-load-group="high">载入高波池</button>
+        </div>
         <div class="weights" id="weightList"></div>
         <div class="field" style="margin-top:15px"><label>无风险利率</label><input id="riskfree" type="number" step="0.005" value="0"></div>
         <div class="field"><label>相关性压力上升比例</label><input id="corrshock" type="number" min="0" max="0.95" step="0.05" value="0.35"></div>
@@ -305,6 +382,7 @@ input[type=range]{width:100%;accent-color:var(--accent)}
         </div>
         <button class="btn blue" id="btn-optimize" style="width:100%">搜索最大化 CAGR 组合</button>
         <button class="btn" id="btn-download" style="width:100%;margin-top:8px">下载分析报告 JSON</button>
+        <button class="btn" id="btn-download-csv" style="width:100%;margin-top:8px">下载组合权重 CSV</button>
         <div class="notice">历史优化不代表未来。实际资产配置前还需核对托管净值、赎回开放期、费用、锁定期、容量和管理人尽调。</div>
       </aside>
 
@@ -342,6 +420,10 @@ input[type=range]{width:100%;accent-color:var(--accent)}
               </select>
             </div>
             <div style="overflow:auto" id="heatmap"></div>
+          </div>
+          <div class="panel pad" style="margin-top:16px">
+            <h1 style="font-size:16px;margin:0 0 8px">波动率分组贡献</h1>
+            <div id="groupAnalysis" style="overflow:auto"></div>
           </div>
           <div class="panel pad" style="margin-top:16px">
             <h1 style="font-size:16px;margin:0 0 8px">独立市场压力与暴露</h1>
@@ -422,7 +504,8 @@ const pct = x => x == null || Number.isNaN(+x) ? "—" : (100 * +x).toFixed(2) +
 const lossPct = x => x == null || Number.isNaN(+x) ? "—" : "-" + pct(+x);
 const num = (x,d=2) => x == null || Number.isNaN(+x) ? "—" : (+x).toFixed(d);
 const cls = x => +x > 0 ? "pos" : +x < 0 ? "neg" : "";
-const S = {meta:null, rows:[], page:1, size:30, total:0, selected:new Map(), analysis:null, solutions:null, detail:null};
+const S = {meta:null, rows:[], page:1, size:30, total:0, selected:new Map(), analysis:null, solutions:null, detail:null,
+  screeningPresets:[], screeningGroups:null, screeningRun:null};
 
 function toast(msg){
   const el=$("#toast"); el.textContent=msg; el.classList.add("on");
@@ -652,6 +735,198 @@ function renderOverview(){
   $("#f-source").innerHTML='<option value="">不限</option>'+m.sources.map(x=>`<option value="${esc(x.source)}">${esc(x.source)}</option>`).join("");
 }
 
+function screeningPreset(){
+  return S.screeningPresets.find(x=>x.preset_id===$("#screeningPreset").value)||null;
+}
+function fillScreeningPreset(p){
+  if(!p)return;
+  const q=p.parameters;
+  $("#sg-volmin").value=q.vol_min;
+  $("#sg-volmax").value=q.vol_max;
+  $("#sg-cagr").value=q.min_cagr;
+  $("#sg-sharpe").value=q.min_sharpe;
+  $("#sg-mdd").value=q.max_mdd;
+  $("#sg-es95").value=q.max_es95;
+  $("#sg-obs").value=q.min_weekly_obs;
+  $("#sg-grades").value=(q.allowed_quality_grades||["A","B"]).join(",");
+  $("#sg-concentration").checked=!!q.exclude_concentration;
+  $("#sg-enabled").checked=p.enabled!==0;
+}
+function collectScreeningParameters(){
+  const p=screeningPreset(),base=p?p.parameters:{};
+  return {
+    vol_min:+$("#sg-volmin").value,
+    vol_max:+$("#sg-volmax").value,
+    vol_min_inclusive:base.vol_min_inclusive!==false,
+    vol_max_inclusive:base.vol_max_inclusive!==false,
+    min_cagr:+$("#sg-cagr").value,
+    min_sharpe:+$("#sg-sharpe").value,
+    max_mdd:+$("#sg-mdd").value,
+    max_es95:+$("#sg-es95").value,
+    min_weekly_obs:+$("#sg-obs").value,
+    allowed_quality_grades:$("#sg-grades").value.split(",").filter(Boolean),
+    exclude_concentration:$("#sg-concentration").checked
+  };
+}
+function renderScreeningPresets(){
+  const select=$("#screeningPreset");
+  const current=select.value;
+  select.innerHTML=S.screeningPresets.map(p=>`<option value="${esc(p.preset_id)}">${esc(p.name)}${p.is_system?"":" · 自定义"}</option>`).join("");
+  if([...select.options].some(x=>x.value===current))select.value=current;
+  fillScreeningPreset(screeningPreset());
+}
+async function loadScreeningPresets(){
+  const j=await api("/api/screening/presets");
+  S.screeningPresets=j.presets||[];
+  renderScreeningPresets();
+}
+function renderScreeningCards(){
+  const groups=S.screeningGroups?.groups||[];
+  const by={};groups.forEach(x=>by[x.group_type]=x);
+  $("#screeningCards").innerHTML=["low","mid","high"].map((type,i)=>{
+    const x=by[type],label=["低波动组","中波动组","高波动组"][i];
+    const preset=S.screeningPresets.find(p=>p.group_type===type&&p.is_system);
+    const range=i===0?"0%–8%":i===1?">8%–15%":">15%–25%";
+    return `<div class="card" style="cursor:pointer" data-screen-card="${type}">
+      <div class="k">${label}</div><div class="v">${x?x.passed_count.toLocaleString():"—"}</div>
+      <div class="s">${x?`不合格 ${x.rejected_count} · 待评估 ${x.pending_count}`:"尚未运行"}</div>
+      ${preset?`<div class="muted small" style="margin-top:6px">Vol ${range} · CAGR≥${pct(preset.parameters.min_cagr)}</div>`:""}
+    </div>`;
+  }).join("");
+  document.querySelectorAll("[data-screen-card]").forEach(el=>el.onclick=()=>loadLatestGroup(el.dataset.screenCard));
+}
+async function loadScreeningGroups(){
+  S.screeningGroups=await api("/api/screening/groups");
+  renderScreeningCards();
+}
+async function loadLatestGroup(groupType){
+  const preset=S.screeningPresets.find(x=>x.is_system&&x.group_type===groupType);
+  if(preset){$("#screeningPreset").value=preset.preset_id;fillScreeningPreset(preset)}
+  const run=(S.screeningGroups?.groups||[]).find(x=>x.group_type===groupType);
+  if(!run){toast("该分组尚未运行，请先扫描三组");return}
+  $("#screeningTitle").textContent=run.preset_name;
+  S.screeningRun=await api(`/api/screening/results?run_id=${encodeURIComponent(run.run_id)}`);
+  renderScreeningRun();
+}
+function renderScreeningRun(){
+  const run=S.screeningRun;
+  if(!run){$("#screeningRows").innerHTML='<tr><td colspan="12"><div class="empty">尚未运行筛选</div></td></tr>';return}
+  const status=$("#screeningStatus").value;
+  const rows=(run.results||[]).filter(x=>!status||x.status===status);
+  $("#screeningTitle").textContent=run.preset_name;
+  $("#screeningMeta").textContent=`${run.data_cutoff||"—"} · ${run.metric_version} · 合格 ${run.passed_count} / 不合格 ${run.rejected_count} / 待评估 ${run.pending_count}`;
+  $("#screeningRows").innerHTML=rows.map(x=>{
+    const m=x.metrics||{},name=m.display_name||x.canonical_id;
+    const clsStatus=x.status==="passed"?"":x.status==="pending"?"warn":"warn";
+    return `<tr>
+      <td class="name">${esc(name)}<br><span class="muted small">${esc(m.strategy||"")}</span></td>
+      <td>${esc(run.group_type)}</td><td><span class="pill ${clsStatus}">${x.status==="passed"?"合格":x.status==="pending"?"待评估":"不合格"}</span></td>
+      <td class="num ${cls(m.annual_return)}">${pct(m.annual_return)}</td><td class="num">${pct(m.annual_vol)}</td>
+      <td class="num ${cls(m.sharpe)}">${num(m.sharpe)}</td><td class="num neg">${pct(m.max_drawdown)}</td>
+      <td class="num neg">${lossPct(m.es95_loss)}</td><td>${esc(m.data_quality_grade||"—")}</td>
+      <td class="num">${x.rank??"—"}</td>
+      <td class="muted small">${esc((x.failure_reasons||[]).join("；")||"—")}</td>
+      <td>${x.status==="passed"?`<button class="btn small" data-screen-add="${esc(x.canonical_id)}">加入组合</button>`:""}</td>
+    </tr>`;
+  }).join("")||'<tr><td colspan="12"><div class="empty">当前状态没有产品</div></td></tr>';
+  document.querySelectorAll("[data-screen-add]").forEach(btn=>btn.onclick=()=>{
+    const item=(run.results||[]).find(x=>x.canonical_id===btn.dataset.screenAdd);
+    if(item)addSelected({...item.metrics,canonical_id:item.canonical_id,group_type:run.group_type});
+    renderSelected();toast("已加入组合篮子");
+  });
+  const s=run.summary||{},f=s.failure_reason_counts||{};
+  const d=s.distributions||{};
+  const dist=`本组分布：Vol ${pct(d.annual_vol?.p25)}–${pct(d.annual_vol?.p75)}；CAGR ${pct(d.annual_return?.p25)}–${pct(d.annual_return?.p75)}；Sharpe ${num(d.sharpe?.p25)}–${num(d.sharpe?.p75)}；MDD ${pct(d.max_drawdown?.p25)}–${pct(d.max_drawdown?.p75)}；ES95 ${lossPct(d.es95_loss?.p25)}–${lossPct(d.es95_loss?.p75)}`;
+  $("#screeningSummary").textContent=`排名依据：${s.rank_basis||"—"}。${dist}。全局分组：低波 ${s.assignments?.low||0} · 中波 ${s.assignments?.mid||0} · 高波 ${s.assignments?.high||0} · 超范围 ${s.assignments?.out_of_range||0} · 待评估 ${s.assignments?.pending||0}。主要淘汰原因：${Object.entries(f).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([k,v])=>`${k} ${v}`).join("；")||"无"}`;
+}
+async function runCurrentScreening(){
+  const p=screeningPreset();
+  if(!p){toast("请选择筛选预设");return}
+  const btn=$("#btn-screen-run");btn.disabled=true;const old=btn.innerHTML;btn.innerHTML='<span class="loading"></span> 计算';
+  try{
+    S.screeningRun=await api("/api/screening/run",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({preset_id:p.preset_id,parameters:collectScreeningParameters()})});
+    await loadScreeningGroups();renderScreeningRun();
+  }catch(e){toast(e.message)}finally{btn.disabled=false;btn.innerHTML=old}
+}
+async function runAllScreening(){
+  const btn=$("#btn-screen-all");btn.disabled=true;const old=btn.innerHTML;btn.innerHTML='<span class="loading"></span> 扫描';
+  try{
+    const result=await api("/api/screening/run-all",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
+    S.screeningRun=result.runs?.[1]||result.runs?.[0]||null;
+    await loadScreeningGroups();renderScreeningRun();toast("三组候选池已更新");
+  }catch(e){toast(e.message)}finally{btn.disabled=false;btn.innerHTML=old}
+}
+async function saveScreeningPreset(){
+  const p=screeningPreset();if(!p)return;
+  const name=prompt("预设名称",p.is_system?`${p.name} 自定义`:p.name);
+  if(!name)return;
+  try{
+    await api("/api/screening/presets",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({action:p.is_system?"create":"update",preset_id:p.is_system?null:p.preset_id,
+        name,group_type:p.group_type,parameters:collectScreeningParameters(),enabled:$("#sg-enabled").checked})});
+    await loadScreeningPresets();toast("自定义预设已保存");
+  }catch(e){toast(e.message)}
+}
+async function deleteScreeningPreset(){
+  const p=screeningPreset();
+  if(!p||p.is_system){toast("系统预设不可删除");return}
+  if(!confirm(`删除自定义预设“${p.name}”？`))return;
+  try{
+    await api("/api/screening/presets",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({action:"delete",preset_id:p.preset_id})});
+    await loadScreeningPresets();toast("自定义预设已删除");
+  }catch(e){toast(e.message)}
+}
+function exportScreeningRun(){
+  if(!S.screeningRun){toast("请先运行筛选");return}
+  window.location.href=`/api/screening/export?run_id=${encodeURIComponent(S.screeningRun.run_id)}`;
+}
+function exportScreeningPreset(){
+  const p=screeningPreset();if(!p){toast("请选择预设");return}
+  const body={preset_id:p.preset_id,name:p.name,group_type:p.group_type,
+    parameter_version:p.parameter_version,enabled:$("#sg-enabled").checked,
+    parameters:collectScreeningParameters()};
+  const blob=new Blob([JSON.stringify(body,null,2)],{type:"application/json"});
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);
+  a.download=`screening_preset_${p.preset_id}.json`;a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+async function renderGroupComparison(){
+  const btn=$("#btn-compare-groups");btn.disabled=true;
+  try{
+    const j=await api("/api/screening/compare-groups");
+    const rows=(j.comparisons||[]).map(x=>{
+      const m=x.metrics||{};
+      return `<tr><td><b>${esc(x.group_label)}</b><br><span class="muted small">合格 ${x.passed_count} · 使用 ${x.products_used}</span></td>
+        <td class="num">${pct(m.annual_return)}</td><td class="num">${pct(m.annual_vol)}</td>
+        <td class="num">${num(m.sharpe)}</td><td class="num neg">${pct(m.max_drawdown)}</td>
+        <td class="num neg">${lossPct(m.es95_loss)}</td><td class="num neg">${lossPct(m.es99_loss)}</td>
+        <td class="num">${pct(x.independent_market_stress_mean_week)}</td></tr>`;
+    }).join("");
+    $("#groupComparison").innerHTML=`<table><thead><tr><th>组合</th><th>CAGR</th><th>波动</th><th>Sharpe</th><th>MDD</th><th>ES95</th><th>ES99</th><th>压力周均收益</th></tr></thead><tbody>${rows}</tbody></table>`;
+    const c=j.marginal_geometric_compensation||{};
+    $("#groupComparisonNotice").textContent=`${j.warning} 边际几何收益补偿：中/低 ${num(c.mid_vs_low,2)}，高/低 ${num(c.high_vs_low,2)}，高/中 ${num(c.high_vs_mid,2)}`;
+  }catch(e){toast(e.message)}finally{btn.disabled=false}
+}
+async function loadGroupCandidates(groupType){
+  try{
+    const j=await api(`/api/screening/group-candidates?group_type=${groupType}&limit=20`);
+    if(!j.rows.length){toast("该分组没有合格候选，请先扫描三组");return}
+    S.selected.clear();j.rows.forEach(x=>S.selected.set(x.canonical_id,{...x.metrics,canonical_id:x.canonical_id,group_type}));
+    renderSelected();renderWeights();toast(`已载入 ${j.rows.length} 只候选`);
+  }catch(e){toast(e.message)}
+}
+function renderGroupAnalysis(){
+  const groups=S.analysis?.group_analysis?.by_group||{};
+  const names={low:"低波动组",mid:"中波动组",high:"高波动组",out_of_range:"超范围",pending:"待评估"};
+  const rows=Object.entries(groups).map(([key,x])=>`<tr><td>${names[key]||key}</td><td class="num">${pct(x.weight)}</td>
+    <td class="num ${cls(x.risk_contribution)}">${num(x.risk_contribution,3)}</td>
+    <td class="num ${cls(x.arithmetic_return_contribution)}">${pct(x.arithmetic_return_contribution)}</td>
+    <td class="num">${x.product_count}</td></tr>`).join("");
+  $("#groupAnalysis").innerHTML=`<table><thead><tr><th>分组</th><th>资金权重</th><th>风险贡献</th><th>算术收益贡献</th><th>产品数</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+
 function renderWeights(){
   const rows=[...S.selected.values()];
   $("#labEmpty").style.display=rows.length>=2?"none":"block";
@@ -680,6 +955,24 @@ $("#btn-clear").onclick=()=>{S.selected.clear();S.analysis=null;S.solutions=null
 $("#btn-analyze").onclick=()=>analyzeCombo();
 $("#btn-optimize").onclick=()=>optimizeCombo();
 $("#corrMode").onchange=()=>S.analysis&&renderHeatmap();
+$("#screeningPreset").onchange=()=>{
+  const p=screeningPreset();fillScreeningPreset(p);
+  if(p)loadLatestGroup(p.group_type);
+};
+$("#screeningStatus").onchange=renderScreeningRun;
+$("#btn-screen-run").onclick=runCurrentScreening;
+$("#btn-screen-all").onclick=runAllScreening;
+$("#btn-screen-reset").onclick=()=>{
+  const p=screeningPreset();
+  const system=S.screeningPresets.find(x=>x.is_system&&x.group_type===p?.group_type);
+  if(system){$("#screeningPreset").value=system.preset_id;fillScreeningPreset(system)}
+};
+$("#btn-screen-save").onclick=saveScreeningPreset;
+$("#btn-screen-delete").onclick=deleteScreeningPreset;
+$("#btn-screen-export").onclick=exportScreeningRun;
+$("#btn-screen-json").onclick=exportScreeningPreset;
+$("#btn-compare-groups").onclick=renderGroupComparison;
+document.querySelectorAll("[data-load-group]").forEach(btn=>btn.onclick=()=>loadGroupCandidates(btn.dataset.loadGroup));
 
 async function analyzeCombo(weightsOverride){
   if(S.selected.size<2){toast("至少选择 2 只产品");return}
@@ -716,6 +1009,7 @@ function renderAnalysis(){
   renderHeatmap();
   renderMarketExposure();
   renderCorrelationChanges();
+  renderGroupAnalysis();
 }
 function renderHeatmap(){
   const mode=$("#corrMode").value,data=S.analysis.correlation[mode],ids=S.analysis.ids;
@@ -809,6 +1103,19 @@ $("#btn-download").onclick=()=>{
   const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="private_portfolio_report.json";a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 };
+$("#btn-download-csv").onclick=()=>{
+  if(!S.analysis){toast("请先分析组合");return}
+  const a=S.analysis;
+  const rows=["canonical_id,display_name,group_type,weight,risk_contribution,annual_return,annual_vol,sharpe,max_drawdown"];
+  a.ids.forEach(id=>{
+    const p=a.products[id]||{},g=a.group_analysis?.by_product?.[id]||"";
+    rows.push([id,`"${String(p.display_name||id).replaceAll('"','""')}"`,g,
+      a.weights[id],a.risk_contributions[id],p.annual_return,p.annual_vol,p.sharpe,p.max_drawdown].join(","));
+  });
+  const blob=new Blob(["\ufeff"+rows.join("\n")],{type:"text/csv;charset=utf-8"});
+  const el=document.createElement("a");el.href=URL.createObjectURL(blob);el.download="portfolio_weights.csv";el.click();
+  setTimeout(()=>URL.revokeObjectURL(el.href),1000);
+};
 async function boot(){
   try{
     S.meta=await api("/api/meta");renderOverview();
@@ -816,6 +1123,8 @@ async function boot(){
     const s=await api("/api/suggestions");
     s.rows.slice(0,10).forEach(r=>S.selected.set(r.canonical_id,r));
     renderSelected();renderWeights();
+    await loadScreeningPresets();
+    await loadScreeningGroups();
   }catch(e){toast(e.message)}
 }
 boot();
