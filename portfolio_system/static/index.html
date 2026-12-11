@@ -144,6 +144,27 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 .detail-table tr.unavailable{color:var(--muted)}
 .detail-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
 .detail-toolbar h3{margin:0}
+.guide-layout{display:grid;grid-template-columns:230px minmax(0,1fr);gap:16px;align-items:start}
+.guide-nav{position:sticky;top:14px}
+.guide-nav button{display:block;width:100%;text-align:left;border:0;background:transparent;color:var(--muted);
+  padding:8px 9px;border-radius:8px;font:650 12px system-ui;cursor:pointer}
+.guide-nav button:hover{background:var(--panel2);color:var(--text)}
+.guide-hero{padding:24px;border-radius:16px;background:linear-gradient(135deg,color-mix(in srgb,var(--blue) 16%,var(--panel)),var(--panel));border:1px solid var(--line)}
+.guide-section{margin-top:16px;scroll-margin-top:16px}
+.guide-section h2{font-size:20px;margin:0 0 12px}
+.guide-section h3{font-size:15px;margin:16px 0 8px}
+.guide-steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px}
+.guide-step{position:relative;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:13px}
+.guide-step b{display:block;font-size:13px;margin-bottom:6px}.guide-step span{font-size:12px;color:var(--muted);line-height:1.55}
+.metric-explain{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.metric-explain article{background:var(--panel2);border:1px solid var(--line);border-radius:11px;padding:12px}
+.metric-explain article h4{margin:0 0 7px;font-size:13px}.metric-explain article p{margin:5px 0;font-size:12px;color:var(--muted);line-height:1.55}
+.metric-explain .rule{color:var(--text)}
+.glossary-search{width:100%;margin-bottom:10px}
+.guide-table td,.guide-table th{white-space:normal;vertical-align:top}
+.guide-accordion summary{cursor:pointer;font-weight:650;padding:9px 0}
+.guide-accordion p,.guide-accordion li{font-size:12px;color:var(--muted);line-height:1.65}
+@media(max-width:900px){.guide-layout{grid-template-columns:1fr}.guide-nav{position:static}.guide-steps{grid-template-columns:1fr 1fr}.metric-explain{grid-template-columns:1fr}}
 @media(max-width:800px){.detail-grid{grid-template-columns:1fr}.modal{padding:8px}.modal-body{padding:14px}}
 .loading{display:inline-block;width:14px;height:14px;border:2px solid rgba(255,255,255,.35);
   border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite}
@@ -181,10 +202,15 @@ input[type=range]{width:100%;accent-color:var(--accent)}
     <button class="tab" data-page="screener">产品筛选</button>
     <button class="tab" data-page="groups">多波动筛选</button>
     <button class="tab" data-page="lab">组合实验室</button>
+    <button class="tab" data-page="guide">使用说明</button>
   </nav>
 
   <section class="page on" id="page-overview">
     <div class="cards" id="overviewCards"></div>
+    <div class="notice" style="margin:0 0 16px;display:flex;justify-content:space-between;gap:16px;align-items:center">
+      <span><b>第一次使用？</b> 建议先阅读“使用说明”，按“筛选候选池 → 分析组合 → 检查风险 → 优化 → 样本外验证”的顺序操作。</span>
+      <button class="btn small" data-open-guide="start">打开新手指南</button>
+    </div>
     <div class="grid2">
       <div class="panel pad">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
@@ -350,6 +376,163 @@ input[type=range]{width:100%;accent-color:var(--accent)}
       </div>
       <div id="groupComparison" style="overflow:auto"></div>
       <div class="notice" id="groupComparisonNotice"></div>
+    </div>
+  </section>
+
+  <section class="page" id="page-guide">
+    <div class="guide-hero">
+      <span class="pill">第一次使用</span>
+      <h1 style="margin:10px 0 8px">从看懂到完成一个组合</h1>
+      <p class="muted" style="max-width:850px;margin:0;line-height:1.7">
+        本项目不是“推荐买入哪只产品”的软件，而是帮助你把大量私募产品整理成可解释的候选池，
+        检查收益背后的风险、产品之间的分散关系，并测试一组权重在历史压力和样本外环境中的表现。
+        所有结果都依赖历史数据，不是未来收益承诺。
+      </p>
+    </div>
+    <div class="guide-layout" style="margin-top:16px">
+      <aside class="panel pad guide-nav">
+        <b class="small">本页导航</b>
+        <div style="margin-top:8px">
+          <button data-guide-jump="guide-start">5 分钟上手</button>
+          <button data-guide-jump="guide-modules">模块地图</button>
+          <button data-guide-jump="guide-workflow">如何筛选和建组合</button>
+          <button data-guide-jump="guide-metrics">指标词典与好坏判断</button>
+          <button data-guide-jump="guide-risk">风险与数据质量</button>
+          <button data-guide-jump="guide-optimize">优化与 Pareto</button>
+          <button data-guide-jump="guide-walk">Walk-Forward</button>
+          <button data-guide-jump="guide-pitfalls">常见误区</button>
+        </div>
+      </aside>
+      <main>
+        <article class="panel pad guide-section" id="guide-start">
+          <h2>一、5 分钟上手</h2>
+          <div class="guide-steps">
+            <div class="guide-step"><b>1. 建立候选池</b><span>进入“多波动筛选”，选择低波、中波或高波组。先看通过数量，再阅读不合格产品的原因。</span></div>
+            <div class="guide-step"><b>2. 看产品质量</b><span>点击产品名称查看净值、回撤、区间收益、ES、集中度和数据质量。不要只看 CAGR。</span></div>
+            <div class="guide-step"><b>3. 加入组合</b><span>把合格产品加入组合篮子。可以先载入同一分组，也可以从不同分组挑选形成跨组组合。</span></div>
+            <div class="guide-step"><b>4. 分析组合</b><span>调整权重或先等权，点击“分析当前组合”。检查 CAGR、波动、回撤、ES、相关性、风险贡献和压力表现。</span></div>
+            <div class="guide-step"><b>5. 优化和验证</b><span>选择优化目标并运行约束优化；再运行 Walk-Forward，观察样本外是否仍然有效。</span></div>
+          </div>
+          <div class="notice" style="margin-top:14px">
+            推荐顺序：<b>先筛选，再分析，最后优化</b>。不要在候选池还没弄清数据和风险质量时直接让优化器寻找最高收益。
+          </div>
+        </article>
+
+        <article class="panel pad guide-section" id="guide-modules">
+          <h2>二、各模块做什么</h2>
+          <table class="guide-table">
+            <thead><tr><th>模块</th><th>主要用途</th><th>你应重点看什么</th></tr></thead>
+            <tbody>
+              <tr><td><b>数据总览</b></td><td>确认产品来源、指标数量、数据截止日、质量等级和市场指数是否完整。</td><td>数据是否过期；A/B/C/D 分布；是否有大量平滑风险；独立指数是否为 10 条。</td></tr>
+              <tr><td><b>产品筛选</b></td><td>保留原有自由筛选方式，按波动、收益、夏普、回撤、ES 和关键词组合条件。</td><td>结果是否满足投资目标；是否只是条件过宽导致产品数量看起来很多。</td></tr>
+              <tr><td><b>多波动筛选</b></td><td>用低波、中波、高波三套不同硬门槛建立正式候选池，并保存每次运行。</td><td>合格数量不是目标；要看不合格原因，判断淘汰是否合理。</td></tr>
+              <tr><td><b>组合实验室</b></td><td>给产品分配权重，计算组合收益、风险、相关性、风险贡献和压力表现。</td><td>组合是否比单产品更平滑；是否存在单一产品、策略或来源过度集中。</td></tr>
+              <tr><td><b>优化候选</b></td><td>在多起点候选和硬约束下寻找更优权重，并给出 Pareto 前沿。</td><td>约束余量、风险贡献、有效分散、尾部损失和样本外结果，而非只看最高 CAGR。</td></tr>
+              <tr><td><b>Walk-Forward</b></td><td>滚动训练和独立测试，检查策略是否只在历史样本内有效。</td><td>样本外约束通过率、fold 数量、权重换手和相对等权/风险平价的稳定性。</td></tr>
+              <tr><td><b>产品详情</b></td><td>查看单只产品的历史净值、回撤路径和各窗口指标。</td><td>收益是否依赖少数时期；回撤是否恢复；波动是否可能被平滑净值低估。</td></tr>
+            </tbody>
+          </table>
+        </article>
+
+        <article class="panel pad guide-section" id="guide-workflow">
+          <h2>三、如何筛选并构建组合</h2>
+          <h3>先确定组合角色</h3>
+          <table class="guide-table">
+            <thead><tr><th>候选组</th><th>适合承担的角色</th><th>不应期待</th></tr></thead>
+            <tbody>
+              <tr><td>低波动组</td><td>降低组合波动和回撤，作为防守仓、现金替代或稳定器。</td><td>不应期待它单独创造最高长期收益。</td></tr>
+              <tr><td>中波动组</td><td>组合的核心增长来源，在收益和风险之间寻求平衡。</td><td>不应因为它“中波”就忽略尾部风险和相关性。</td></tr>
+              <tr><td>高波动组</td><td>提供增长弹性或特定收益来源，但需要更小的仓位和更严格的尾部检查。</td><td>高波动本身不是优势；收益必须补偿额外波动和最大损失。</td></tr>
+            </tbody>
+          </table>
+          <h3>建议操作流程</h3>
+          <ol class="muted" style="line-height:1.8">
+            <li>在“多波动筛选”点击“扫描三组”。</li>
+            <li>先选择目标风险组，例如构建稳健组合先看低波组。</li>
+            <li>把状态切换为“不合格”，查看主要淘汰原因；确认没有因数据质量或极端回撤误纳入。</li>
+            <li>把 5–15 只通过产品加入组合篮子。数量不是越多越好，关键是收益来源不同。</li>
+            <li>进入组合实验室，先等权，再点击“分析当前组合”。</li>
+            <li>查看相关性：低相关但都在危机中同跌，不代表真正分散。</li>
+            <li>查看风险贡献：资金 50% 不代表风险 50%；某产品风险贡献过高时需要降低权重。</li>
+            <li>再使用优化器。优化后必须再分析一次，不能把历史最优当作最终答案。</li>
+            <li>最后运行 Walk-Forward。样本外不通过时应停止使用该参数方案。</li>
+          </ol>
+        </article>
+
+        <article class="panel pad guide-section" id="guide-metrics">
+          <h2>四、指标是什么意思，怎样判断</h2>
+          <input class="glossary-search" id="metricSearch" placeholder="搜索指标，例如：夏普、回撤、ES、相关性、风险贡献">
+          <div class="metric-explain" id="metricDictionary">
+            <article data-terms="cagr 年化 几何 收益"><h4>CAGR（几何年化收益）</h4><p>把整个历史区间折算成每年平均复利增速。它反映长期财富增长速度。</p><p class="rule"><b>一般判断：</b>越高越好，但必须同时满足回撤、波动、尾部和数据质量条件。</p><p><b>注意：</b>短历史产品的 CAGR 很容易被极端行情放大。</p></article>
+            <article data-terms="区间收益 累计收益 近期"><h4>区间累计收益</h4><p>从区间起点到终点的总涨跌，不按年化处理。1M、3M、1Y 等窗口使用实际可得数据。</p><p class="rule"><b>一般判断：</b>不能只看短期高收益；应与长期 CAGR 和同期风险一起看。</p></article>
+            <article data-terms="波动率 volatility 年化波动"><h4>年化波动率</h4><p>收益围绕平均值上下变化的程度。数值越低，净值通常越平滑。</p><p class="rule"><b>一般判断：</b>相同收益下越低越好；但过低可能来自估值平滑、低频披露或策略隐藏尾部风险。</p></article>
+            <article data-terms="夏普 sharpe"><h4>标准 Sharpe</h4><p>每承担一单位年化波动，获得多少超额算术收益。公式是年化算术收益减无风险利率，再除以年化波动。</p><p class="rule"><b>一般判断：</b>约 1 以上通常较好，高波产品 0.6–0.8 也可能合理；必须检查尾部、平滑和样本外。</p><p><b>注意：</b>极高 Sharpe 常见于零收益过多或净值过度平滑的产品。</p></article>
+            <article data-terms="sortino 索提诺 下行"><h4>Sortino</h4><p>只惩罚低于零或下行部分的波动，更适合关注亏损风险的策略。</p><p class="rule"><b>一般判断：</b>与 Sharpe 结合看；下行波动很小且 Sortino 高，通常优于只是总波动低。</p></article>
+            <article data-terms="calmar 卡玛 cagr mdd"><h4>Calmar</h4><p>CAGR 除以最大回撤绝对值，衡量每承担一单位历史最大回撤获得多少年化收益。</p><p class="rule"><b>一般判断：</b>越高越好，但若产品历史短、尚未经历完整危机，Calmar 可能过度乐观。</p></article>
+            <article data-terms="最大回撤 mdd drawdown 回撤"><h4>最大回撤 MDD</h4><p>历史净值从高点到随后低点的最大跌幅，也包含峰值、谷值和恢复日期。</p><p class="rule"><b>一般判断：</b>越接近 0 越好；低波产品通常希望控制在 8% 左右，中波约 15%，高波约 25%，具体以预设为准。</p><p><b>注意：</b>未恢复的回撤意味着从历史高点到当前仍未回本。</p></article>
+            <article data-terms="var 风险价值"><h4>VaR95 / VaR99</h4><p>在给定频率下，最差 5% 或 1% 分位点的损失阈值。它回答“最低有多差”，但不描述超过阈值后会有多糟。</p><p class="rule"><b>一般判断：</b>同收益下越低越好，但必须与 ES 和尾部样本数一起看。</p></article>
+            <article data-terms="es 预期短缺 尾部损失"><h4>ES95 / ES99</h4><p>最差 5% 或 1% 收益的条件均值，也就是真正进入尾部后的平均损失。比 VaR 更关注极端亏损。</p><p class="rule"><b>一般判断：</b>越低越好；低波组常以 ES95 ≤2.5% 为起点，高波组则需要更严格比较。</p><p><b>样本不足：</b>尾数少于 5 个时会警示，此时 ES 不宜被当作精确风险。</p></article>
+            <article data-terms="偏度 skew 正偏 负偏"><h4>偏度 Skew</h4><p>收益分布左右是否对称。正偏常有少数大盈利，负偏表示尾部更容易出现大亏损。</p><p class="rule"><b>一般判断：</b>显著负偏通常不好；正偏也不是绝对好，需确认是否只依赖少数事件。</p></article>
+            <article data-terms="峰度 kurtosis 厚尾"><h4>超额峰度</h4><p>衡量极端值是否比正态分布更多，即厚尾程度。</p><p class="rule"><b>一般判断：</b>越低通常越稳定；高峰度需要结合 ES95/ES99 和最差单周损失检查。</p></article>
+            <article data-terms="收益集中度 最佳1周 剔除最佳"><h4>最佳期贡献与剔除最佳期 CAGR</h4><p>最佳 1/4/8 期贡献表示正收益中有多少来自少数最好时期。剔除后 CAGR 是删掉这些时期贡献后的复利能力。</p><p class="rule"><b>一般判断：</b>最佳 1 期贡献超过 50%、最佳 4 期超过 80%，或剔除最佳 1 期后不再盈利，应高度警惕。</p></article>
+            <article data-terms="自相关 autocorr 平滑 零收益"><h4>自相关、零收益比例、平滑风险</h4><p>自相关高表示今天收益容易延续昨天，常见于估值平滑；零收益过多可能说明披露不活跃。系统会给出平滑风险标记。</p><p class="rule"><b>一般判断：</b>自相关和零收益比例越低通常越可信；平滑风险产品可能看起来“低波高夏普”，但真实风险被延迟体现。</p></article>
+            <article data-terms="数据质量 grade A B C D 等级"><h4>A/B/C/D 数据质量</h4><p>A 为高可信；B 有轻度样本限制；C 有平滑、尾部不足或披露缺口；D 为关键样本严重不足。</p><p class="rule"><b>一般判断：</b>A/B 可进入正式候选；C/D 默认不进入候选，只适合查看和补充研究。</p></article>
+            <article data-terms="披露频率 observation 观测"><h4>有效观测和披露频率</h4><p>有效观测是在产品实际披露频率下的样本数量。日频、周频和月频不能直接比较观测次数。</p><p class="rule"><b>一般判断：</b>至少 156 周是常见初筛下限；观测少、间隔长或长期没有更新都会降低可信度。</p></article>
+            <article data-terms="相关性 correlation 全样本 滚动 压力"><h4>相关性</h4><p>两个产品收益一起变化的程度，范围 -1 到 1。接近 1 表示同涨同跌，接近 0 表示线性关系弱，负相关可能提供对冲。</p><p class="rule"><b>一般判断：</b>组合通常偏好 0–0.3 的低正相关或负相关，但必须检查危机期相关性是否突然升高。</p></article>
+            <article data-terms="压力差 stress gap 滚动变化 突变"><h4>压力相关差与相关性突变</h4><p>压力相关减正常相关大于 0，表示危机中更容易一起亏损。近52周变化和26周最大跳变用于发现关系正在恶化。</p><p class="rule"><b>一般判断：</b>压力差接近 0 或为负更分散；明显正值和持续上升需要警示。</p></article>
+            <article data-terms="尾部依赖 联合左尾 条件共跌 lift"><h4>联合左尾、条件共跌、尾部 Lift</h4><p>联合左尾是两者同时进入各自最差尾部的概率；条件共跌是 A 进入尾部时 B 也进入尾部的概率；Lift 大于 1 表示共跌概率高于基线。</p><p class="rule"><b>一般判断：</b>共同左尾概率和条件共跌概率越低越好；Lift 接近或低于 1 更分散，但样本少时只作警示。</p></article>
+            <article data-terms="风险贡献 risk contribution 有效分散"><h4>风险贡献与有效风险分散数量</h4><p>风险贡献描述组合总风险由谁提供。资金权重相同，不代表风险贡献相同；负贡献可能来自对冲效果。</p><p class="rule"><b>一般判断：</b>风险贡献应避免由单一产品主导；有效风险分散数量接近实际产品数更好，完全相关组合固定为 1。</p></article>
+            <article data-terms="冲击 shock stressed volatility margin 余量"><h4>冲击情景与约束余量</h4><p>系统模拟相关性上升、波动率放大和独立市场下跌。约束余量表示当前指标距离门槛还有多少空间。</p><p class="rule"><b>一般判断：</b>余量为正表示通过；接近 0 很脆弱；为负表示约束被突破。</p></article>
+            <article data-terms="pareto 前沿 多目标"><h4>Pareto 前沿</h4><p>前沿上的方案无法在不恶化其他目标的前提下继续改善某个目标。它不是单一最优答案，而是收益、回撤、ES、压力和分散之间的权衡集合。</p><p class="rule"><b>一般判断：</b>从前沿中选择符合自己风险承受能力、资金用途和回撤容忍度的方案，不选“CAGR 最高”一项就结束。</p></article>
+            <article data-terms="walk forward 样本外 fold embargo 换手"><h4>Walk-Forward 指标</h4><p>训练期用于选权重，embargo 防止边界泄漏，测试期只评估。Fold 是每次滚动形成的训练/测试对。</p><p class="rule"><b>一般判断：</b>至少多个 fold、约束通过率高、换手不过高且优于等权/风险平价，才更有可信度；“警示”表示证据不足。</p></article>
+          </div>
+        </article>
+
+        <article class="panel pad guide-section" id="guide-risk">
+          <h2>五、收益、风险和数据质量的阅读顺序</h2>
+          <ol style="font-size:13px;line-height:1.9">
+            <li><b>先看数据可信度：</b>A/B/C/D、观测数量、披露间隔、自相关和零收益。</li>
+            <li><b>再看收益是否真实可持续：</b>CAGR、最佳期贡献、剔除最佳期后 CAGR、滚动收益。</li>
+            <li><b>再看亏损：</b>MDD、ES95/ES99、最差多周、负偏度和厚尾。</li>
+            <li><b>最后看风险调整收益：</b>Sharpe、Sortino、Calmar。它们用于横向比较，不替代前面三层。</li>
+          </ol>
+          <div class="notice">颜色只是辅助：绿色通常表示正向或较低损失，红色表示负向或较大损失，但任何单一颜色都不能代替完整判断。</div>
+        </article>
+
+        <article class="panel pad guide-section" id="guide-optimize">
+          <h2>六、优化目标怎么选</h2>
+          <table class="guide-table">
+            <thead><tr><th>目标</th><th>适合场景</th><th>风险</th></tr></thead>
+            <tbody>
+              <tr><td>增长优先</td><td>长期资金，能够接受较大阶段性回撤，希望先看收益潜力。</td><td>容易集中到历史上最幸运的产品，必须看尾部与样本外。</td></tr>
+              <tr><td>风险约束增长</td><td>多数长期组合的默认选择：在 MDD、ES 和集中度约束下追求收益。</td><td>历史约束通过不等于未来一定通过，需要压力测试。</td></tr>
+              <tr><td>生存优先</td><td>更重视极端市场、流动性和亏损控制。</td><td>可能牺牲部分长期收益；若压力样本太少，结论不稳定。</td></tr>
+            </tbody>
+          </table>
+          <p class="muted">优化结束必须检查：单产品上限、策略/经理/来源上限、ES95/ES99、风险贡献和有效分散。点击“应用”后仍需重新分析组合。</p>
+        </article>
+
+        <article class="panel pad guide-section" id="guide-walk">
+          <h2>七、Walk-Forward 怎样读</h2>
+          <p class="muted" style="line-height:1.7">Walk-Forward 不是寻找另一个最高收益方案，而是在不同历史阶段检验“同一套优化方法”能否持续。训练期找权重，测试期不能参与选权重。</p>
+          <div class="metric-explain">
+            <article><h4>Fold 数量</h4><p>越多通常越有证据，但产品共同历史短会导致 fold 少。</p><p class="rule">1 个 fold 只能提供很弱的证据，系统会给出警示。</p></article>
+            <article><h4>样本外约束通过率</h4><p>测试期有多少个 fold 同时满足 MDD、ES95、ES99。</p><p class="rule">低于 60% 通常应警示；不能只因为某个 fold 收益高就忽略突破。</p></article>
+            <article><h4>换手 Turnover</h4><p>相邻训练期最优权重变化了多少。</p><p class="rule">换手过高说明参数或优化结果不稳定，实际交易和申赎成本风险更大。</p></article>
+            <article><h4>与基准比较</h4><p>优化组合应与等权、逆波动、风险平价比较。</p><p class="rule">如果复杂优化不能稳定优于简单基准，应优先选择更简单方案。</p></article>
+          </div>
+        </article>
+
+        <article class="panel pad guide-section" id="guide-pitfalls">
+          <h2>八、常见误区</h2>
+          <details class="guide-accordion" open><summary>只看 CAGR 或夏普排名</summary><p>最高 CAGR 可能来自一次极端行情或净值平滑；最高夏普可能是零收益和低频披露造成的假象。</p></details>
+          <details class="guide-accordion"><summary>把低波动当成低风险</summary><p>低波动可能只是估值不更新。必须检查自相关、零收益、披露间隔和数据质量。</p></details>
+          <details class="guide-accordion"><summary>认为产品越多越分散</summary><p>多只小盘指增、量化选股和市场中性可能共享同一拥挤风险。相关性结构变化比单纯数量更重要。</p></details>
+          <details class="guide-accordion"><summary>把压力期代理人当成真实市场</summary><p>产品池平均压力代理只说明产品之间的共同压力，独立市场指数才代表外部市场环境。两者不能混用。</p></details>
+          <details class="guide-accordion"><summary>把优化历史最优当成可投资结果</summary><p>优化权重是在历史样本内搜索出来的。必须检查 Walk-Forward、样本外约束突破和策略/经理集中度。</p></details>
+          <details class="guide-accordion"><summary>用回测结果替代尽调</summary><p>还需要核对基金管理人、策略容量、锁定期、赎回开放日、费用、托管净值、数据真实性和组合流动性。</p></details>
+        </article>
+      </main>
     </div>
   </section>
 
@@ -541,6 +724,18 @@ function switchPage(name){
   if(name==="lab") renderWeights();
 }
 document.querySelectorAll(".tab").forEach(x=>x.onclick=()=>switchPage(x.dataset.page));
+document.querySelectorAll("[data-guide-jump],[data-open-guide]").forEach(btn=>btn.onclick=()=>{
+  const id=btn.dataset.guideJump||btn.dataset.openGuide;
+  switchPage("guide");
+  requestAnimationFrame(()=>document.getElementById(id)?.scrollIntoView({behavior:"smooth",block:"start"}));
+});
+$("#metricSearch").oninput=()=>{
+  const q=$("#metricSearch").value.trim().toLowerCase();
+  document.querySelectorAll("#metricDictionary article").forEach(card=>{
+    const text=(card.dataset.terms+" "+card.textContent).toLowerCase();
+    card.style.display=!q||text.includes(q)?"":"none";
+  });
+};
 
 function filters(){
   const p=new URLSearchParams();
