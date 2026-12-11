@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 
 from portfolio_system import analytics
+from portfolio_system.analytics import _return_contributions
 from portfolio_system.migrations import ensure_schema
 from portfolio_system.walk_forward import run_walk_forward
 
@@ -116,6 +117,22 @@ class StrictOptimizationTests(unittest.TestCase):
         self.assertTrue(complete)
         self.assertIn("equal", complete[0]["baselines"])
         self.assertIn("test_metrics", complete[0])
+
+    def test_return_contributions_sum_to_portfolio_arithmetic_return(self):
+        returns = self._returns()
+        weights = np.array([0.3, 0.3, 0.4])
+        stress_dates = set(returns.index[:10].strftime("%Y-%m-%d"))
+        result = _return_contributions(returns, weights, stress_dates)
+        contribution_sum = sum(
+            item["annualized_arithmetic_contribution"]
+            for item in result["by_product"].values()
+        )
+        self.assertAlmostEqual(
+            contribution_sum,
+            result["portfolio_annual_arithmetic_return"],
+            places=10,
+        )
+        self.assertEqual(result["stress_observations"], 10)
 
 
 if __name__ == "__main__":

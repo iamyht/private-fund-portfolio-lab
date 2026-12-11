@@ -1538,6 +1538,47 @@ def _group_analysis(
     }
 
 
+def _return_contributions(
+    returns: pd.DataFrame,
+    weights: np.ndarray,
+    stress_dates: set[str],
+) -> dict:
+    """Arithmetic return decomposition in the exact aligned sample."""
+    weighted = returns.mul(weights, axis=1)
+    annualized = weighted.mean(axis=0) * WEEKS
+    portfolio_annual = float(weighted.sum(axis=1).mean() * WEEKS)
+    cumulative = weighted.sum(axis=0)
+    date_strings = returns.index.strftime("%Y-%m-%d")
+    stressed = weighted.loc[date_strings.isin(stress_dates)]
+    stress_mean = (
+        stressed.mean(axis=0) * WEEKS
+        if len(stressed) else pd.Series(np.nan, index=returns.columns)
+    )
+    by_product = {}
+    for symbol in returns.columns:
+        value = _safe_number(annualized[symbol])
+        by_product[symbol] = {
+            "annualized_arithmetic_contribution": value,
+            "share_of_portfolio_arithmetic_return": (
+                _safe_number(value / portfolio_annual)
+                if value is not None and abs(portfolio_annual) > 1e-12
+                else None
+            ),
+            "cumulative_arithmetic_contribution": _safe_number(
+                cumulative[symbol]
+            ),
+            "stress_annualized_contribution": _safe_number(
+                stress_mean[symbol]
+            ),
+        }
+    return {
+        "portfolio_annual_arithmetic_return": _safe_number(portfolio_annual),
+        "method": "加权算术收益分解；各产品年化贡献之和等于组合年化算术收益",
+        "stress_observations": int(len(stressed)),
+        "by_product": by_product,
+    }
+
+
 def analyze_portfolio(
     ids: list[str],
     weights: list[float] | None = None,
@@ -1688,6 +1729,11 @@ def analyze_portfolio(
         contributions,
         returns[available],
     )
+    return_contributions = _return_contributions(
+        aligned,
+        weights_array,
+        independent_stress_dates,
+    )
     return {
         "api_version": "v2",
         "metric_version": config.metric_version,
@@ -1713,6 +1759,7 @@ def analyze_portfolio(
         },
         "market_exposure": market_exposure,
         "group_analysis": group_analysis,
+        "return_contributions": return_contributions,
         "correlation_diagnostics": {
             "parameters": correlation_diagnostics["parameters"],
             "top_changes": correlation_diagnostics["top_changes"],

@@ -86,6 +86,7 @@ td.num{text-align:right;font-variant-numeric:tabular-nums}
 .grid2{display:grid;grid-template-columns:1.1fr .9fr;gap:16px}
 .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .strategybar{display:grid;grid-template-columns:120px 1fr 58px;gap:9px;align-items:center;margin:8px 0}
+.returnbar{grid-template-columns:150px 1fr 128px}
 .bar{height:8px;background:var(--panel2);border-radius:999px;overflow:hidden}
 .bar>i{display:block;height:100%;background:linear-gradient(90deg,var(--blue),var(--accent));border-radius:999px}
 .source{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line)}
@@ -608,6 +609,8 @@ input[type=range]{width:100%;accent-color:var(--accent)}
             <div class="panel pad">
               <h1 style="font-size:16px;margin:0 0 8px">风险贡献</h1>
               <div id="riskContrib"></div>
+              <h1 style="font-size:16px;margin:14px 0 8px">收益贡献</h1>
+              <div id="returnContrib"></div>
               <div class="notice" id="stressBox"></div>
             </div>
           </div>
@@ -1282,6 +1285,15 @@ function renderAnalysis(){
   const contrib=Object.entries(a.risk_contributions).sort((x,y)=>y[1]-x[1]);
   $("#riskContrib").innerHTML=contrib.map(([id,v])=>{
     const p=a.products[id]||{};return `<div class="strategybar"><span title="${esc(p.display_name||id)}">${esc(p.display_name||id)}</span><div class="bar"><i style="width:${Math.max(0,v*100)}%"></i></div><b>${pct(v)}</b></div>`
+  }).join("");
+  const returnMap=a.return_contributions?.by_product||{};
+  const returnRows=Object.entries(returnMap).sort((x,y)=>(y[1].annualized_arithmetic_contribution??-999)-(x[1].annualized_arithmetic_contribution??-999));
+  const maxAbs=Math.max(0.000001,...returnRows.map(([,v])=>Math.abs(v.annualized_arithmetic_contribution||0)));
+  $("#returnContrib").innerHTML=returnRows.map(([id,v])=>{
+    const p=a.products[id]||{},value=v.annualized_arithmetic_contribution;
+    return `<div class="strategybar returnbar"><span title="${esc(p.display_name||id)}">${esc(p.display_name||id)}</span>
+      <div class="bar"><i style="width:${Math.abs(value||0)/maxAbs*100}%;${value<0?"filter:hue-rotate(165deg)":""}"></i></div>
+      <b title="年化贡献 / 收益贡献占比">${pct(value)} · ${pct(v.share_of_portfolio_arithmetic_return)}</b></div>`;
   }).join("");
   const independentStress=a.stress.market_regime_is_independent_index;
   $("#stressBox").innerHTML=`${independentStress?"独立市场指数下跌周压力":"产品池横截面压力代理，非独立市场指数"}<br>
