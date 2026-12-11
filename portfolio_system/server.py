@@ -16,6 +16,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import pandas as pd
+import numpy as np
 
 from .analytics import (
     MetricConfig,
@@ -153,6 +154,25 @@ def query_products(params: dict[str, list[str]]) -> dict:
         if value is not None and value > comparison:
             clauses.append(sql)
             values.append(value)
+    for name, sql in (
+        ("min_skew", "m.skew >= ?"),
+        ("max_skew", "m.skew <= ?"),
+        ("min_kurtosis", "m.excess_kurtosis >= ?"),
+        ("max_kurtosis", "m.excess_kurtosis <= ?"),
+    ):
+        raw = one(name)
+        if raw == "":
+            continue
+        value = clean_float(raw)
+        if value is not None:
+            clauses.append(sql)
+            values.append(value)
+    if one("exclude_negative_skew") == "1":
+        clauses.append("m.skew IS NOT NULL AND m.skew >= -0.5")
+    if one("exclude_fat_tail") == "1":
+        clauses.append(
+            "m.excess_kurtosis IS NOT NULL AND m.excess_kurtosis <= 5.0"
+        )
     if one("exclude_smoothing") == "1":
         clauses.append("m.smoothing_flag=0")
     quality_grades = [
@@ -185,6 +205,7 @@ def query_products(params: dict[str, list[str]]) -> dict:
         "sharpe", "annual_return", "annual_vol", "max_drawdown", "calmar",
         "sortino", "years", "nav_count", "es95", "es99", "autocorr1",
         "cagr_ex_best_1", "best_1w_share", "analysis_obs", "long_gap_rate",
+        "skew", "excess_kurtosis",
     }
     sort = one("sort", "sharpe")
     if sort not in sort_fields:
@@ -416,6 +437,58 @@ def product_payload(canonical_id: str) -> dict:
     summary = series_metrics(series) if not series.empty else None
     if summary:
         summary.pop("weekly_series", None)
+    return_returns = (
+        series.pct_change(fill_method=None)
+        .replace([np.inf, -np.inf], np.nan)
+        .dropna()
+    )
+    histogram = []
+    if len(return_returns) >= 5:
+        values = return_returns.to_numpy(dtype=float)
+        lower = float(np.quantile(values, 0.01))
+        upper = float(np.quantile(values, 0.99))
+        if upper <= lower:
+            upper = lower + 1e-8
+        counts, edges = np.histogram(
+            np.clip(values, lower, upper),
+            bins=20,
+            range=(lower, upper),
+        )
+        histogram = [
+            {
+                "start": float(edges[index]),
+                "end": float(edges[index + 1]),
+                "count": int(counts[index]),
+            }
+            for index in range(len(counts))
+        ]
+    distribution = {}
+    if summary:
+        skew = summary.get("skew")
+        kurtosis = summary.get("excess_kurtosis")
+        observations = summary.get("analysis_obs") or 0
+        warnings = []
+        if observations < 20:
+            warnings.append("样本不足，分布判断不稳定")
+        if skew is not None and skew <= -0.5:
+            warnings.append("显著负偏")
+        if skew is not None and skew >= 0.5:
+            warnings.append("显著正偏，需检查极端盈利依赖")
+        if kurtosis is not None and kurtosis >= 5:
+            warnings.append("高峰度厚尾")
+        distribution = {
+            "skew": skew,
+            "excess_kurtosis": kurtosis,
+            "worst_single_period": (
+                float(return_returns.min()) if len(return_returns) else None
+            ),
+            "best_single_period": (
+                float(return_returns.max()) if len(return_returns) else None
+            ),
+            "observations": int(observations),
+            "warnings": warnings,
+            "status": "；".join(warnings) if warnings else "分布未见明显极偏或厚尾",
+        }
     intervals = interval_metrics(series) if not series.empty else []
     curve = []
     if not series.empty:
@@ -456,6 +529,8 @@ def product_payload(canonical_id: str) -> dict:
         "metric_version": METRIC_VERSION,
         "product": product_data,
         "summary": summary,
+        "return_histogram": histogram,
+        "distribution": distribution,
         "intervals": intervals,
         "drawdown": drawdown,
         "curve": curve,

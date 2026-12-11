@@ -164,6 +164,9 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 .guide-table td,.guide-table th{white-space:normal;vertical-align:top}
 .guide-accordion summary{cursor:pointer;font-weight:650;padding:9px 0}
 .guide-accordion p,.guide-accordion li{font-size:12px;color:var(--muted);line-height:1.65}
+.histogram{height:150px;display:flex;align-items:flex-end;gap:3px;padding:12px 8px 24px;border-bottom:1px solid var(--line);position:relative}
+.histbar{flex:1;min-width:4px;background:color-mix(in srgb,var(--blue) 65%,var(--panel));border-radius:3px 3px 0 0;position:relative}
+.histbar span{position:absolute;left:50%;bottom:-20px;transform:translateX(-50%);font-size:9px;color:var(--muted);white-space:nowrap}
 @media(max-width:900px){.guide-layout{grid-template-columns:1fr}.guide-nav{position:static}.guide-steps{grid-template-columns:1fr 1fr}.metric-explain{grid-template-columns:1fr}}
 @media(max-width:800px){.detail-grid{grid-template-columns:1fr}.modal{padding:8px}.modal-body{padding:14px}}
 .loading{display:inline-block;width:14px;height:14px;border:2px solid rgba(255,255,255,.35);
@@ -272,10 +275,22 @@ input[type=range]{width:100%;accent-color:var(--accent)}
             <option value="max_drawdown">回撤</option><option value="years">历史</option>
             <option value="cagr_ex_best_1">剔除最佳1期CAGR</option>
             <option value="best_1w_share">最佳1期占比</option>
+            <option value="skew">偏度</option>
+            <option value="excess_kurtosis">超额峰度</option>
           </select></div>
+        </div>
+        <div class="two">
+          <div class="field"><label>最低偏度</label><input id="f-minskew" type="number" step="0.1" placeholder="不限"></div>
+          <div class="field"><label>最高偏度</label><input id="f-maxskew" type="number" step="0.1" placeholder="不限"></div>
+        </div>
+        <div class="two">
+          <div class="field"><label>最低超额峰度</label><input id="f-minkurt" type="number" step="0.5" placeholder="不限"></div>
+          <div class="field"><label>最高超额峰度</label><input id="f-maxkurt" type="number" step="0.5" placeholder="不限"></div>
         </div>
         <label class="check"><input id="f-smooth" type="checkbox" checked> 排除平滑净值风险</label>
         <label class="check"><input id="f-concentration" type="checkbox" checked> 排除收益集中度过高产品</label>
+        <label class="check"><input id="f-negskew" type="checkbox"> 排除显著负偏（偏度 &lt; -0.5）</label>
+        <label class="check"><input id="f-fattail" type="checkbox"> 排除高峰度厚尾（峰度 &gt; 5）</label>
         <div class="actions">
           <button class="btn primary" id="btn-query">应用筛选</button>
           <button class="btn" id="btn-reset">重置</button>
@@ -294,7 +309,7 @@ input[type=range]{width:100%;accent-color:var(--accent)}
             <thead><tr>
               <th></th><th>产品</th><th>策略</th><th>来源</th><th>历史</th>
               <th>年化</th><th>波动</th><th>标准夏普</th><th>最大回撤</th>
-              <th>ES95</th><th>剔除最佳1期</th><th>集中度</th><th>数据质量</th>
+              <th>ES95</th><th>偏度</th><th>超额峰度</th><th>剔除最佳1期</th><th>集中度</th><th>数据质量</th>
             </tr></thead>
             <tbody id="productRows"></tbody>
           </table>
@@ -361,7 +376,7 @@ input[type=range]{width:100%;accent-color:var(--accent)}
           <table>
             <thead><tr>
               <th>产品</th><th>分组</th><th>状态</th><th>CAGR</th><th>波动</th>
-              <th>Sharpe</th><th>MDD</th><th>ES95</th><th>质量</th><th>排名</th><th>淘汰/待评估原因</th><th></th>
+              <th>Sharpe</th><th>MDD</th><th>ES95</th><th>偏度</th><th>峰度</th><th>质量</th><th>排名</th><th>淘汰/待评估原因</th><th></th>
             </tr></thead>
             <tbody id="screeningRows"></tbody>
           </table>
@@ -678,6 +693,14 @@ input[type=range]{width:100%;accent-color:var(--accent)}
       </div>
       <div class="panel pad" style="margin-top:14px">
         <div class="detail-toolbar">
+          <h3>收益分布与尾部</h3>
+          <span class="muted small">按产品实际披露收益计算；偏度接近0、峰度较低通常更接近正态</span>
+        </div>
+        <div id="detailDistributionSummary"></div>
+        <div id="detailHistogram" style="margin-top:10px"></div>
+      </div>
+      <div class="panel pad" style="margin-top:14px">
+        <div class="detail-toolbar">
           <h3>区间收益与风险指标</h3>
           <span class="muted small">窗口历史不足时不使用更短样本冒充完整区间</span>
         </div>
@@ -743,10 +766,13 @@ function filters(){
     ["min_years","#f-years"],["min_obs","#f-obs"],["min_sharpe","#f-sharpe"],
     ["min_return","#f-return"],["min_vol","#f-minvol"],["max_vol","#f-maxvol"],
     ["max_dd","#f-maxdd"],["sort","#f-sort"],["grades","#f-quality"],
-    ["min_analysis_obs","#f-analysisobs"]];
+    ["min_analysis_obs","#f-analysisobs"],["min_skew","#f-minskew"],
+    ["max_skew","#f-maxskew"],["min_kurtosis","#f-minkurt"],["max_kurtosis","#f-maxkurt"]];
   pairs.forEach(([k,sel])=>{const v=$(sel).value.trim(); if(v!=="")p.set(k,v)});
   if($("#f-smooth").checked)p.set("exclude_smoothing","1");
   if($("#f-concentration").checked)p.set("exclude_concentration","1");
+  if($("#f-negskew").checked)p.set("exclude_negative_skew","1");
+  if($("#f-fattail").checked)p.set("exclude_fat_tail","1");
   p.set("page",S.page); p.set("size",S.size); p.set("dir","desc");
   return p;
 }
@@ -762,7 +788,7 @@ async function loadProducts(){
 }
 function renderRows(){
   const tb=$("#productRows");
-  if(!S.rows.length){tb.innerHTML='<tr><td colspan="13"><div class="empty">没有符合条件的产品</div></td></tr>';return}
+  if(!S.rows.length){tb.innerHTML='<tr><td colspan="15"><div class="empty">没有符合条件的产品</div></td></tr>';return}
   tb.innerHTML=S.rows.map(r=>{
     const selected=S.selected.has(r.canonical_id);
     return `<tr>
@@ -779,6 +805,8 @@ function renderRows(){
       <td class="num ${cls(r.sharpe)}"><b>${num(r.sharpe)}</b></td>
       <td class="num ${cls(r.max_drawdown)}">${pct(r.max_drawdown)}</td>
       <td class="num neg">${lossPct(r.es95_loss ?? (r.es95 == null ? null : -r.es95))}</td>
+      <td class="num ${cls(r.skew)}">${num(r.skew)}</td>
+      <td class="num ${r.excess_kurtosis>=5?"neg":""}">${num(r.excess_kurtosis)}</td>
       <td class="num ${cls(r.cagr_ex_best_1)}">${pct(r.cagr_ex_best_1)}</td>
       <td>${r.concentration_flag?'<span class="pill warn">需关注</span>':'<span class="pill">正常</span>'}</td>
       <td><span class="pill ${["C","D"].includes(r.data_quality_grade)?"warn":""}">${esc(r.data_quality_grade||"—")}</span>${r.smoothing_flag?'<br><span class="muted small">平滑风险</span>':''}</td>
@@ -798,6 +826,7 @@ async function openProductDetail(id){
   $("#detailTitle").textContent="加载中…";$("#detailSubtitle").textContent="";
   $("#detailMetrics").innerHTML="";$("#detailIntervals").innerHTML="";
   $("#detailNavChart").innerHTML="";$("#detailDrawdownChart").innerHTML="";
+  $("#detailDistributionSummary").innerHTML="";$("#detailHistogram").innerHTML="";
   try{
     S.detail=await api("/api/product/"+encodeURIComponent(id));
     renderProductDetail(S.detail);
@@ -836,9 +865,13 @@ function renderProductDetail(d){
     ["剔除最佳1期 CAGR",pct(s.cagr_ex_best_1),cls(s.cagr_ex_best_1)],
     ["收益集中度",s.concentration_flag?"需关注":"正常",s.concentration_flag?"neg":""],
     ["数据质量",s.data_quality_grade||"—",["C","D"].includes(s.data_quality_grade)?"neg":""],
+    ["收益偏度",num(s.skew),s.skew<=-0.5?"neg":""],
+    ["超额峰度",num(s.excess_kurtosis),s.excess_kurtosis>=5?"neg":""],
+    ["分布状态",d.distribution?.status||"—",(d.distribution?.warnings||[]).length?"neg":""],
     ["有效观测",`${s.analysis_obs??s.weekly_obs??0} 次`,""]
   ];
   $("#detailMetrics").innerHTML=cards.map(([k,v,c])=>`<div class="metric"><div class="k">${k}</div><div class="v ${c}">${v}</div></div>`).join("");
+  renderReturnDistribution(d);
   const intervals=d.intervals||[];
   $("#detailIntervals").innerHTML=intervals.map(x=>{
     if(!x.available)return `<tr class="unavailable"><td>${esc(x.label)}</td><td colspan="10">${esc(x.reason||"不可用")}</td></tr>`;
@@ -856,6 +889,18 @@ function renderProductDetail(d){
     : `数据区间 ${s.start_date||"—"} 至 ${s.end_date||"—"}。历史指标不代表未来收益。`;
   S.detail=d;
   renderDetailCharts(d.curve||[]);
+}
+function renderReturnDistribution(d){
+  const dist=d.distribution||{},hist=d.return_histogram||[];
+  const warnings=dist.warnings||[];
+  $("#detailDistributionSummary").innerHTML=`<div class="grid3">
+    <div class="metric"><div class="k">收益偏度</div><div class="v ${+dist.skew<0?"neg":""}">${num(dist.skew)}</div></div>
+    <div class="metric"><div class="k">超额峰度</div><div class="v ${+dist.excess_kurtosis>=5?"neg":""}">${num(dist.excess_kurtosis)}</div></div>
+    <div class="metric"><div class="k">最差单期</div><div class="v neg">${pct(dist.worst_single_period)}</div></div>
+  </div>${warnings.length?`<div class="notice">${esc(warnings.join("；"))}</div>`:'<div class="notice">未触发显著负偏或高峰度提示。</div>'}`;
+  if(!hist.length){$("#detailHistogram").innerHTML='<div class="muted small">有效收益样本不足，无法绘制分布直方图。</div>';return}
+  const max=Math.max(...hist.map(x=>x.count),1);
+  $("#detailHistogram").innerHTML='<div class="histogram">'+hist.map((x,i)=>`<div class="histbar" style="height:${Math.max(2,x.count/max*100)}%" title="${pct(x.start)} 至 ${pct(x.end)}：${x.count} 次">${i%4===0?`<span>${pct((x.start+x.end)/2)}</span>`:""}</div>`).join("")+'</div>';
 }
 function detailCutoff(range){
   const now=new Date();now.setHours(0,0,0,0);
@@ -906,6 +951,8 @@ function resetFilters(){
   $("#f-return").value="0";$("#f-minvol").value="0.05";$("#f-maxvol").value="0.20";
   $("#f-maxdd").value="-0.20";$("#f-sort").value="sharpe";$("#f-smooth").checked=true;
   $("#f-quality").value="A,B";$("#f-analysisobs").value="12";$("#f-concentration").checked=true;
+  $("#f-minskew").value="";$("#f-maxskew").value="";$("#f-minkurt").value="";$("#f-maxkurt").value="";
+  $("#f-negskew").checked=false;$("#f-fattail").checked=false;
   S.page=1;loadProducts();
 }
 $("#btn-query").onclick=()=>{S.page=1;loadProducts()};
@@ -1023,7 +1070,7 @@ async function loadLatestGroup(groupType){
 }
 function renderScreeningRun(){
   const run=S.screeningRun;
-  if(!run){$("#screeningRows").innerHTML='<tr><td colspan="12"><div class="empty">尚未运行筛选</div></td></tr>';return}
+  if(!run){$("#screeningRows").innerHTML='<tr><td colspan="14"><div class="empty">尚未运行筛选</div></td></tr>';return}
   const status=$("#screeningStatus").value;
   const rows=(run.results||[]).filter(x=>!status||x.status===status);
   $("#screeningTitle").textContent=run.preset_name;
@@ -1036,12 +1083,13 @@ function renderScreeningRun(){
       <td>${esc(run.group_type)}</td><td><span class="pill ${clsStatus}">${x.status==="passed"?"合格":x.status==="pending"?"待评估":"不合格"}</span></td>
       <td class="num ${cls(m.annual_return)}">${pct(m.annual_return)}</td><td class="num">${pct(m.annual_vol)}</td>
       <td class="num ${cls(m.sharpe)}">${num(m.sharpe)}</td><td class="num neg">${pct(m.max_drawdown)}</td>
-      <td class="num neg">${lossPct(m.es95_loss)}</td><td>${esc(m.data_quality_grade||"—")}</td>
+      <td class="num neg">${lossPct(m.es95_loss)}</td><td class="num ${cls(m.skew)}">${num(m.skew)}</td>
+      <td class="num ${m.excess_kurtosis>=5?"neg":""}">${num(m.excess_kurtosis)}</td><td>${esc(m.data_quality_grade||"—")}</td>
       <td class="num">${x.rank??"—"}</td>
       <td class="muted small">${esc((x.failure_reasons||[]).join("；")||"—")}</td>
       <td>${x.status==="passed"?`<button class="btn small" data-screen-add="${esc(x.canonical_id)}">加入组合</button>`:""}</td>
     </tr>`;
-  }).join("")||'<tr><td colspan="12"><div class="empty">当前状态没有产品</div></td></tr>';
+  }).join("")||'<tr><td colspan="14"><div class="empty">当前状态没有产品</div></td></tr>';
   document.querySelectorAll("[data-screen-add]").forEach(btn=>btn.onclick=()=>{
     const item=(run.results||[]).find(x=>x.canonical_id===btn.dataset.screenAdd);
     if(item)addSelected({...item.metrics,canonical_id:item.canonical_id,group_type:run.group_type});

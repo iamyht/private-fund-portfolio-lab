@@ -929,7 +929,7 @@ def export_run_csv(run_id: str, db: Path = OUT_DB) -> tuple[str, str]:
         "preset_name", "group_type", "canonical_id", "display_name",
         "status", "rank", "annual_return", "annual_vol", "sharpe",
         "max_drawdown", "es95_loss", "es99_loss", "weekly_obs",
-        "data_quality_grade", "failure_reasons",
+        "skew", "excess_kurtosis", "data_quality_grade", "failure_reasons",
     ])
     for item in run["results"]:
         metric = item["metrics"]
@@ -939,7 +939,8 @@ def export_run_csv(run_id: str, db: Path = OUT_DB) -> tuple[str, str]:
             metric.get("annual_return"), metric.get("annual_vol"),
             metric.get("sharpe"), metric.get("max_drawdown"),
             metric.get("es95_loss"), metric.get("es99_loss"),
-            metric.get("weekly_obs"), metric.get("data_quality_grade"),
+            metric.get("weekly_obs"), metric.get("skew"),
+            metric.get("excess_kurtosis"), metric.get("data_quality_grade"),
             "；".join(item["failure_reasons"]),
         ])
     filename = f"screening_{run['group_type']}_{run_id}.csv"
