@@ -715,6 +715,15 @@ input[type=range]{width:100%;accent-color:var(--accent)}
           </table>
         </div>
       </div>
+      <div class="panel pad" style="margin-top:14px">
+        <div class="detail-toolbar">
+          <h3>年度与月度收益</h3>
+          <span class="muted small">月度收益按相邻月末净值计算；缺失披露显示 —，部分月份标记 *</span>
+        </div>
+        <div style="overflow:auto">
+          <table class="detail-table" id="calendarReturnsTable"></table>
+        </div>
+      </div>
       <div class="notice" id="detailNotice"></div>
     </div>
   </div>
@@ -827,6 +836,7 @@ async function openProductDetail(id){
   $("#detailMetrics").innerHTML="";$("#detailIntervals").innerHTML="";
   $("#detailNavChart").innerHTML="";$("#detailDrawdownChart").innerHTML="";
   $("#detailDistributionSummary").innerHTML="";$("#detailHistogram").innerHTML="";
+  $("#calendarReturnsTable").innerHTML="";
   try{
     S.detail=await api("/api/product/"+encodeURIComponent(id));
     renderProductDetail(S.detail);
@@ -872,6 +882,7 @@ function renderProductDetail(d){
   ];
   $("#detailMetrics").innerHTML=cards.map(([k,v,c])=>`<div class="metric"><div class="k">${k}</div><div class="v ${c}">${v}</div></div>`).join("");
   renderReturnDistribution(d);
+  renderCalendarReturns(d);
   const intervals=d.intervals||[];
   $("#detailIntervals").innerHTML=intervals.map(x=>{
     if(!x.available)return `<tr class="unavailable"><td>${esc(x.label)}</td><td colspan="10">${esc(x.reason||"不可用")}</td></tr>`;
@@ -901,6 +912,16 @@ function renderReturnDistribution(d){
   if(!hist.length){$("#detailHistogram").innerHTML='<div class="muted small">有效收益样本不足，无法绘制分布直方图。</div>';return}
   const max=Math.max(...hist.map(x=>x.count),1);
   $("#detailHistogram").innerHTML='<div class="histogram">'+hist.map((x,i)=>`<div class="histbar" style="height:${Math.max(2,x.count/max*100)}%" title="${pct(x.start)} 至 ${pct(x.end)}：${x.count} 次">${i%4===0?`<span>${pct((x.start+x.end)/2)}</span>`:""}</div>`).join("")+'</div>';
+}
+function renderCalendarReturns(d){
+  const data=d.calendar_returns||{},years=data.years||[];
+  if(!years.length){$("#calendarReturnsTable").innerHTML='<div class="empty">历史净值不足，无法计算年度收益</div>';return}
+  const head=`<thead><tr><th>年度</th><th>年度收益</th>${Array.from({length:12},(_,i)=>`<th>${i+1}月</th>`).join("")}</tr></thead>`;
+  const rows=years.map(y=>`<tr><td><b>${esc(y.label)}</b>${y.partial?' <span class="muted small">(未完整)</span>':""}</td>
+    <td class="num ${cls(y.annual_return)}"><b>${pct(y.annual_return)}</b></td>
+    ${(y.months||[]).map(m=>`<td class="num ${cls(m.return)}" title="${m.partial?"部分月份":""}">${m.available?pct(m.return):"—"}${m.partial?"*":""}</td>`).join("")}
+  </tr>`).join("");
+  $("#calendarReturnsTable").innerHTML=head+`<tbody>${rows}</tbody>`;
 }
 function detailCutoff(range){
   const now=new Date();now.setHours(0,0,0,0);

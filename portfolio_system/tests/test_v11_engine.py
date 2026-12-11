@@ -10,6 +10,7 @@ from portfolio_system.analytics import (
     _metric_payload,
     _tail_statistics,
     _worst_window_return,
+    calendar_return_matrix,
     drawdown_details,
     interval_metrics,
     optimize_portfolio,
@@ -241,6 +242,33 @@ class Phase1MetricTests(unittest.TestCase):
             float(series.iloc[-1] / series.iloc[0] - 1),
             places=12,
         )
+
+    def test_calendar_return_matrix_lists_years_and_months(self):
+        dates = pd.to_datetime([
+            "2024-12-31",
+            "2025-01-31",
+            "2025-02-28",
+            "2025-04-30",
+            "2025-12-31",
+            "2026-01-30",
+            "2026-02-27",
+        ])
+        series = pd.Series(
+            [100.0, 101.0, 102.01, 104.05, 110.0, 111.1, 112.21],
+            index=dates,
+        )
+        result = calendar_return_matrix(series)
+        self.assertEqual(result["current_year"], 2026)
+        years = {item["year"]: item for item in result["years"]}
+        self.assertAlmostEqual(years[2025]["annual_return"], 0.10)
+        self.assertAlmostEqual(years[2025]["months"][0]["return"], 0.01)
+        self.assertIsNone(years[2025]["months"][2]["return"])
+        self.assertAlmostEqual(
+            years[2026]["annual_return"],
+            112.21 / 110.0 - 1,
+        )
+        self.assertTrue(years[2026]["partial"])
+        self.assertTrue(years[2026]["months"][1]["partial"])
 
 
 class Phase1WeightTests(unittest.TestCase):

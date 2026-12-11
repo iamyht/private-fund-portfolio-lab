@@ -22,6 +22,7 @@ from .analytics import (
     MetricConfig,
     _series_from_rows,
     analyze_portfolio,
+    calendar_return_matrix,
     connect,
     drawdown_details,
     interval_metrics,
@@ -490,6 +491,7 @@ def product_payload(canonical_id: str) -> dict:
             "status": "；".join(warnings) if warnings else "分布未见明显极偏或厚尾",
         }
     intervals = interval_metrics(series) if not series.empty else []
+    calendar_returns = calendar_return_matrix(series)
     curve = []
     if not series.empty:
         rebased = series / float(series.iloc[0])
@@ -532,6 +534,7 @@ def product_payload(canonical_id: str) -> dict:
         "return_histogram": histogram,
         "distribution": distribution,
         "intervals": intervals,
+        "calendar_returns": calendar_returns,
         "drawdown": drawdown,
         "curve": curve,
         "series": rows_json(sampled),

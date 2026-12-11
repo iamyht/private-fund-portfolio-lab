@@ -691,6 +691,91 @@ def interval_metrics(
     return output
 
 
+def calendar_return_matrix(series: pd.Series) -> dict:
+    """Calculate annual and January-December returns without filling gaps."""
+    if series.empty:
+        return {"current_year": None, "years": []}
+    series = series.sort_index()
+    monthly = series.resample("ME").last().dropna()
+    if monthly.empty:
+        return {"current_year": None, "years": []}
+    first_date = series.index[0]
+    last_date = series.index[-1]
+    month_ends = {
+        (period.year, period.month): period for period in monthly.index
+    }
+    monthly_returns: dict[tuple[int, int], float | None] = {}
+    first_observed_month = (first_date.year, first_date.month)
+    previous_key = None
+    for key, period in sorted(month_ends.items()):
+        current_value = float(monthly.loc[period])
+        if previous_key is not None:
+            if previous_key in month_ends:
+                base = float(monthly.loc[month_ends[previous_key]])
+                monthly_returns[key] = current_value / base - 1.0
+            else:
+                monthly_returns[key] = None
+        elif key == first_observed_month:
+            first_value = float(series.iloc[0])
+            monthly_returns[key] = (
+                current_value / first_value - 1.0
+                if first_value > 0 else None
+            )
+        else:
+            monthly_returns[key] = None
+        previous_key = key
+
+    years = []
+    for year in sorted({period.year for period in monthly.index}, reverse=True):
+        month_rows = []
+        for month in range(1, 13):
+            key = (year, month)
+            period = month_ends.get(key)
+            has_data = period is not None
+            partial = (
+                (year == first_date.year and month == first_date.month
+                 and first_date.day > 1)
+                or (year == last_date.year and month == last_date.month
+                    and last_date < period + pd.offsets.MonthEnd(0))
+            )
+            month_rows.append({
+                "month": month,
+                "return": monthly_returns.get((year, month)) if has_data else None,
+                "available": has_data,
+                "partial": bool(has_data and partial),
+            })
+
+        year_series = series.loc[str(year)]
+        annual_return = None
+        if not year_series.empty:
+            previous_december_key = (year - 1, 12)
+            if previous_december_key in month_ends:
+                base = float(monthly.loc[month_ends[previous_december_key]])
+            else:
+                base = float(year_series.iloc[0])
+            if base > 0:
+                annual_return = float(year_series.iloc[-1]) / base - 1.0
+        years.append({
+            "year": year,
+            "label": f"{year}（今年）" if year == last_date.year else str(year),
+            "annual_return": annual_return,
+            "partial": bool(
+                year == last_date.year
+                and not (
+                    last_date.month == 12
+                    and last_date >= pd.Timestamp(year=year, month=12, day=31)
+                )
+            ),
+            "months": month_rows,
+        })
+    return {
+        "current_year": int(last_date.year),
+        "sample_start": str(first_date.date()),
+        "sample_end": str(last_date.date()),
+        "years": years,
+    }
+
+
 METRICS_SCHEMA = """
 CREATE TABLE IF NOT EXISTS product_metrics(
   canonical_id TEXT PRIMARY KEY,
