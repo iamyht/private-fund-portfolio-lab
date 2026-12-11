@@ -372,6 +372,12 @@ input[type=range]{width:100%;accent-color:var(--accent)}
         </div>
         <hr style="border:0;border-top:1px solid var(--line);margin:17px 0">
         <h3>优化约束</h3>
+        <div class="field" style="margin-top:12px"><label>方案名称</label><input id="optName" placeholder="例如：低波防守方案"></div>
+        <div class="field" style="margin-top:12px"><label>优化目标</label><select id="optObjective">
+          <option value="risk_constrained_growth">风险约束增长</option>
+          <option value="growth">增长优先</option>
+          <option value="survival">生存优先</option>
+        </select></div>
         <div class="two" style="margin-top:12px">
           <div class="field"><label>单产品权重上限</label><input id="maxweight" type="number" step="0.05" value="0.35"></div>
           <div class="field"><label>最大回撤上限</label><input id="mddlimit" type="number" step="0.01" value="0.20"></div>
@@ -380,7 +386,13 @@ input[type=range]{width:100%;accent-color:var(--accent)}
           <div class="field"><label>ES95 损失上限</label><input id="es95limit" type="number" step="0.01" value="0.08"></div>
           <div class="field"><label>ES99 损失上限</label><input id="es99limit" type="number" step="0.01" value="0.15"></div>
         </div>
+        <div class="two">
+          <div class="field"><label>策略权重上限</label><input id="strategycap" type="number" step="0.05" value="0.65"></div>
+          <div class="field"><label>经理权重上限</label><input id="managercap" type="number" step="0.05" value="0.45"></div>
+        </div>
+        <div class="field"><label>来源权重上限</label><input id="sourcecap" type="number" step="0.05" value="0.80"></div>
         <button class="btn blue" id="btn-optimize" style="width:100%">搜索最大化 CAGR 组合</button>
+        <button class="btn" id="btn-walk-forward" style="width:100%;margin-top:8px">运行 Walk-Forward</button>
         <button class="btn" id="btn-download" style="width:100%;margin-top:8px">下载分析报告 JSON</button>
         <button class="btn" id="btn-download-csv" style="width:100%;margin-top:8px">下载组合权重 CSV</button>
         <div class="notice">历史优化不代表未来。实际资产配置前还需核对托管净值、赎回开放期、费用、锁定期、容量和管理人尽调。</div>
@@ -437,6 +449,12 @@ input[type=range]{width:100%;accent-color:var(--accent)}
             <h1 style="font-size:16px;margin:0 0 4px">优化候选</h1>
             <div class="muted small" id="optMessage">尚未运行优化。</div>
             <div id="optimizationResults"></div>
+            <div class="muted small" id="paretoMessage"></div>
+            <div id="paretoResults"></div>
+          </div>
+          <div class="panel pad" style="margin-top:16px">
+            <h1 style="font-size:16px;margin:0 0 8px">Walk-Forward 样本外验证</h1>
+            <div id="walkForwardResult"></div>
           </div>
         </div>
       </main>
@@ -954,6 +972,7 @@ function currentWeights(){
 $("#btn-clear").onclick=()=>{S.selected.clear();S.analysis=null;S.solutions=null;renderSelected();renderWeights();};
 $("#btn-analyze").onclick=()=>analyzeCombo();
 $("#btn-optimize").onclick=()=>optimizeCombo();
+$("#btn-walk-forward").onclick=()=>runWalkForward();
 $("#corrMode").onchange=()=>S.analysis&&renderHeatmap();
 $("#screeningPreset").onchange=()=>{
   const p=screeningPreset();fillScreeningPreset(p);
@@ -1074,9 +1093,15 @@ async function optimizeCombo(){
   try{
     const o=await api("/api/optimize",{method:"POST",headers:{"Content-Type":"application/json"},
       body:JSON.stringify({ids:[...S.selected.keys()],risk_free_rate:+$("#riskfree").value||0,
-        max_weight:+$("#maxweight").value||.35,mdd_limit:+$("#mddlimit").value||.2,
-        es95_limit:+$("#es95limit").value||.08,es99_limit:+$("#es99limit").value||.15,samples:12000})});
-    S.solutions=o;$("#optMessage").textContent=`${o.message} · 有限权重组合 ${o.samples.toLocaleString()}`;
+        name:$("#optName").value.trim(),
+        max_weight:+$("#maxweight").value||.35,
+        max_strategy_weight:+$("#strategycap").value||.65,
+        max_manager_weight:+$("#managercap").value||.45,
+        max_source_weight:+$("#sourcecap").value||.8,
+        mdd_limit:+$("#mddlimit").value||.2,
+        es95_limit:+$("#es95limit").value||.08,es99_limit:+$("#es99limit").value||.15,
+        objective:$("#optObjective").value,samples:12000})});
+    S.solutions=o;$("#optMessage").textContent=`${o.message} · 有限权重组合 ${o.samples.toLocaleString()} · 方案编号 #${o.run_id??"—"}`;
     $("#optimizationResults").innerHTML=o.solutions.map((x,i)=>{
       const top=Object.entries(x.weights).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([id,w])=>{
         const p=(S.selected.get(id)||{}).display_name||id;return `${esc(p.slice(0,10))} ${(w*100).toFixed(0)}%`;
@@ -1084,8 +1109,14 @@ async function optimizeCombo(){
       return `<div class="solution"><b>#${i+1}</b><span>CAGR <b class="${cls(x.annual_return)}">${pct(x.annual_return)}</b></span>
         <span>波动 ${pct(x.annual_vol)}</span><span>标准夏普 ${num(x.sharpe)}</span>
         <span>回撤 ${pct(x.max_drawdown)}</span><span>ES95损失 ${lossPct(x.es95_loss ?? (x.es95 == null ? null : -x.es95))}</span>
-        <button class="btn small" data-apply="${i}">应用</button><div class="muted small" style="grid-column:2/-1">${top}</div></div>`;
+        <button class="btn small" data-apply="${i}">应用</button><div class="muted small" style="grid-column:2/-1">${top}<br>
+        有效风险分散 ${num(x.effective_risk_n,2)} · 风险贡献和 ${pct(x.risk_contribution_sum)} · 最差12周 ${pct(x.worst_12w)} · 压力周均收益 ${pct(x.stress_mean_week)}</div></div>`;
     }).join("");
+    $("#paretoMessage").textContent=`Pareto 前沿 ${o.pareto_front?.length||0} 个 · 目标 ${o.objective}`;
+    $("#paretoResults").innerHTML=(o.pareto_front||[]).slice(0,8).map((x,i)=>`<div class="solution">
+      <b>P${i+1}</b><span>CAGR ${pct(x.annual_return)}</span><span>波动 ${pct(x.annual_vol)}</span>
+      <span>MDD ${pct(x.max_drawdown)}</span><span>ES95 ${lossPct(x.es95_loss)}</span>
+      <span>压力 ${pct(x.stress_mean_week)}</span><span>有效分散 ${num(x.effective_risk_n,2)}</span></div>`).join("");
     document.querySelectorAll("[data-apply]").forEach(b=>b.onclick=()=>{
       const sol=o.solutions[+b.dataset.apply],ids=[...S.selected.keys()];
       const ws=ids.map(id=>sol.weights[id]||0);
@@ -1096,6 +1127,31 @@ async function optimizeCombo(){
       toast("已应用优化权重");
     });
   }catch(e){toast(e.message)}finally{btn.disabled=false;btn.innerHTML=old}
+}
+async function runWalkForward(){
+  if(S.selected.size<2){toast("至少选择 2 只产品");return}
+  const btn=$("#btn-walk-forward");btn.disabled=true;const old=btn.innerHTML;btn.innerHTML='<span class="loading"></span> 验证';
+  try{
+    const r=await api("/api/walk-forward",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({ids:[...S.selected.keys()],objective:$("#optObjective").value,
+        max_weight:+$("#maxweight").value||.35,max_strategy_weight:+$("#strategycap").value||.65,
+        max_manager_weight:+$("#managercap").value||.45,max_source_weight:+$("#sourcecap").value||.8,
+        mdd_limit:+$("#mddlimit").value||.2,es95_limit:+$("#es95limit").value||.08,
+        es99_limit:+$("#es99limit").value||.15,train_weeks:156,test_weeks:26,
+        step_weeks:26,embargo_weeks:2,samples:4000})});
+    const folds=(r.folds||[]).map(f=>{
+      const m=f.test_metrics||{};
+      return `<tr><td>${f.fold}</td><td>${esc(f.train_start)} → ${esc(f.train_end)}</td>
+        <td>${esc(f.test_start)} → ${esc(f.test_end)}</td><td class="num">${pct(m.annual_return)}</td>
+        <td class="num">${pct(m.annual_vol)}</td><td class="num neg">${pct(m.max_drawdown)}</td>
+        <td>${m.constraints_passed?'<span class="pill">通过</span>':'<span class="pill warn">突破</span>'}</td>
+        <td class="num">${pct(f.turnover)}</td></tr>`;
+    }).join("");
+    $("#walkForwardResult").innerHTML=`<div class="notice">结论：${esc(r.verdict_text)} · Fold ${r.folds_complete}/${r.folds_total} · 约束通过率 ${pct(r.constraint_pass_rate)} · 平均换手 ${pct(r.average_weight_turnover)}</div>
+      <table><thead><tr><th>Fold</th><th>训练期</th><th>测试期</th><th>样本外 CAGR</th><th>波动</th><th>MDD</th><th>约束</th><th>换手</th></tr></thead><tbody>${folds}</tbody></table>`;
+    toast(`Walk-Forward 完成：${r.verdict}`);
+  }catch(e){toast(e.message);$("#walkForwardResult").innerHTML=`<div class="notice">${esc(e.message)}</div>`}
+  finally{btn.disabled=false;btn.innerHTML=old}
 }
 $("#btn-download").onclick=()=>{
   if(!S.analysis){toast("请先分析组合");return}

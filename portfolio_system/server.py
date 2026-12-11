@@ -9,6 +9,7 @@ import json
 import math
 import mimetypes
 import sqlite3
+from datetime import datetime, timezone
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -43,6 +44,7 @@ from .screening_engine import (
     run_screening,
     save_custom_preset,
 )
+from .walk_forward import get_walk_forward_run, run_walk_forward
 
 
 ROOT = Path(__file__).resolve().parent
@@ -51,6 +53,55 @@ STATIC = ROOT / "static"
 
 def rows_json(rows: list[sqlite3.Row]) -> list[dict]:
     return [dict(row) for row in rows]
+
+
+def persist_optimization_result(result: dict, name: str = "") -> int:
+    conn = connect(readonly=False)
+    try:
+        cursor = conn.execute(
+            """
+            INSERT INTO portfolio_runs(
+              run_type,status,metric_version,config_json,result_json,
+              sample_start,sample_end,observations,warnings_json,created_at
+            ) VALUES(?,?,?,?,?,?,?,?,?,?)
+            """,
+            (
+                result.get("objective", "risk_constrained_growth"),
+                "success" if result.get("feasible") else "infeasible",
+                result.get("metric_version"),
+                json.dumps(
+                    {
+                        "name": name,
+                        "constraints": result.get("constraints", {}),
+                        "method_status": result.get("method_status", {}),
+                    },
+                    ensure_ascii=False,
+                ),
+                json.dumps(result, ensure_ascii=False),
+                result.get("sample_start"),
+                result.get("sample_end"),
+                result.get("observations"),
+                json.dumps(result.get("warnings", []), ensure_ascii=False),
+                datetime.now(timezone.utc).astimezone().isoformat(
+                    timespec="seconds"
+                ),
+            ),
+        )
+        run_id = int(cursor.lastrowid)
+        for solution_index, solution in enumerate(result.get("solutions", [])):
+            for canonical_id, weight in solution.get("weights", {}).items():
+                conn.execute(
+                    """
+                    INSERT INTO portfolio_weights(
+                      run_id,solution_index,canonical_id,weight
+                    ) VALUES(?,?,?,?)
+                    """,
+                    (run_id, solution_index, canonical_id, float(weight)),
+                )
+        conn.commit()
+        return run_id
+    finally:
+        conn.close()
 
 
 def clean_float(value: object, default: float | None = None) -> float | None:
@@ -479,6 +530,45 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path == "/api/suggestions":
             self.send_json(suggestions_payload())
             return
+        if parsed.path == "/api/portfolio/runs":
+            conn = connect()
+            try:
+                rows = conn.execute(
+                    """
+                    SELECT run_id,run_type,status,metric_version,sample_start,
+                           sample_end,observations,created_at
+                    FROM portfolio_runs ORDER BY run_id DESC LIMIT 100
+                    """
+                ).fetchall()
+            finally:
+                conn.close()
+            self.send_json({"runs": rows_json(rows)})
+            return
+        if parsed.path.startswith("/api/portfolio/runs/"):
+            try:
+                run_id = int(parsed.path.rsplit("/", 1)[-1])
+            except ValueError:
+                self.send_json({"error": "无效运行编号"}, 400)
+                return
+            conn = connect()
+            try:
+                row = conn.execute(
+                    "SELECT * FROM portfolio_runs WHERE run_id=?",
+                    (run_id,),
+                ).fetchone()
+            finally:
+                conn.close()
+            if row is None:
+                self.send_json({"error": "优化运行不存在"}, 404)
+            else:
+                payload = dict(row)
+                payload["config"] = json.loads(payload.pop("config_json"))
+                payload["result"] = json.loads(payload.pop("result_json"))
+                payload["warnings"] = json.loads(
+                    payload.pop("warnings_json")
+                )
+                self.send_json(payload)
+            return
         if parsed.path == "/api/screening/presets":
             self.send_json({"presets": list_presets()})
             return
@@ -518,6 +608,17 @@ class Handler(BaseHTTPRequestHandler):
             return
         if parsed.path == "/api/screening/compare-groups":
             self.send_json(compare_group_portfolios())
+            return
+        if parsed.path == "/api/walk-forward":
+            query = parse_qs(parsed.query)
+            raw_id = (query.get("run_id") or [""])[0]
+            if not raw_id:
+                self.send_json({"error": "缺少 run_id"}, 400)
+                return
+            try:
+                self.send_json(get_walk_forward_run(int(raw_id)))
+            except (KeyError, ValueError):
+                self.send_json({"error": "Walk-Forward 运行不存在"}, 404)
             return
         if parsed.path == "/api/screening/export":
             query = parse_qs(parsed.query)
@@ -666,6 +767,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/screening/run",
             "/api/screening/run-all",
             "/api/screening/presets",
+            "/api/walk-forward",
         ):
             self.send_error(HTTPStatus.NOT_FOUND)
             return
@@ -705,6 +807,34 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     raise ValueError("不支持的自定义预设操作")
                 return
+            if parsed.path == "/api/walk-forward":
+                ids = [str(x) for x in body.get("ids", [])]
+                result = run_walk_forward(
+                    ids,
+                    train_weeks=int(body.get("train_weeks", 156)),
+                    test_weeks=int(body.get("test_weeks", 26)),
+                    step_weeks=int(body.get("step_weeks", 26)),
+                    embargo_weeks=int(body.get("embargo_weeks", 2)),
+                    objective=str(
+                        body.get("objective", "risk_constrained_growth")
+                    ),
+                    max_weight=float(body.get("max_weight", 0.35)),
+                    max_strategy_weight=float(
+                        body.get("max_strategy_weight", 0.65)
+                    ),
+                    max_manager_weight=float(
+                        body.get("max_manager_weight", 0.45)
+                    ),
+                    max_source_weight=float(
+                        body.get("max_source_weight", 0.80)
+                    ),
+                    mdd_limit=float(body.get("mdd_limit", 0.20)),
+                    es95_limit=float(body.get("es95_limit", 0.08)),
+                    es99_limit=float(body.get("es99_limit", 0.15)),
+                    samples=int(body.get("samples", 4000)),
+                )
+                self.send_json(result)
+                return
             ids = [str(x) for x in body.get("ids", [])]
             if not 2 <= len(ids) <= 20:
                 raise ValueError("请选择 2 至 20 只产品")
@@ -724,11 +854,33 @@ class Handler(BaseHTTPRequestHandler):
                     ids,
                     risk_free_rate=risk_free,
                     max_weight=float(body.get("max_weight", 0.35)),
+                    max_strategy_weight=float(
+                        body.get("max_strategy_weight", 0.65)
+                    ),
+                    max_manager_weight=float(
+                        body.get("max_manager_weight", 0.45)
+                    ),
+                    max_source_weight=float(
+                        body.get("max_source_weight", 0.80)
+                    ),
                     mdd_limit=float(body.get("mdd_limit", 0.20)),
                     es95_limit=float(body.get("es95_limit", 0.08)),
                     es99_limit=float(body.get("es99_limit", 0.15)),
+                    objective=str(
+                        body.get("objective", "risk_constrained_growth")
+                    ),
+                    volatility_shock=float(
+                        body.get("volatility_shock", 1.5)
+                    ),
+                    correlation_shock=float(
+                        body.get("correlation_shock", 0.35)
+                    ),
                     samples=int(body.get("samples", 12000)),
                     random_seed=int(body.get("random_seed", 42)),
+                )
+                result["run_id"] = persist_optimization_result(
+                    result,
+                    name=str(body.get("name", "")),
                 )
             self.send_json(result)
         except (ValueError, TypeError, json.JSONDecodeError) as exc:

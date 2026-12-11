@@ -1721,15 +1721,25 @@ def optimize_portfolio(
     ids: list[str],
     risk_free_rate: float = 0.0,
     max_weight: float = 0.35,
+    max_strategy_weight: float = 0.65,
+    max_manager_weight: float = 0.45,
+    max_source_weight: float = 0.80,
     mdd_limit: float = 0.20,
     es95_limit: float = 0.08,
     es99_limit: float = 0.15,
+    objective: str = "risk_constrained_growth",
+    volatility_shock: float = 1.5,
+    correlation_shock: float = 0.35,
     samples: int = 12000,
     random_seed: int = 42,
     returns_frame: pd.DataFrame | None = None,
 ) -> dict:
     if len(ids) < 2:
         raise ValueError("至少需要 2 只产品")
+    if objective not in {
+        "growth", "risk_constrained_growth", "survival"
+    }:
+        raise ValueError("不支持的优化目标")
     if not 0 <= max_weight <= 1:
         raise ValueError("单产品权重上限必须在 0 到 1 之间")
     if mdd_limit <= 0 or es95_limit <= 0 or es99_limit <= 0:
@@ -1748,6 +1758,21 @@ def optimize_portfolio(
         raise ValueError("共同历史不足 52 周")
     symbols = list(returns.columns)
     count = len(symbols)
+    metadata = {}
+    try:
+        meta_conn = connect()
+        placeholders = ",".join("?" for _ in symbols)
+        meta_rows = meta_conn.execute(
+            f"""
+            SELECT canonical_id,strategy,manager,primary_source
+            FROM product_metrics WHERE canonical_id IN ({placeholders})
+            """,
+            symbols,
+        ).fetchall()
+        meta_conn.close()
+        metadata = {row["canonical_id"]: dict(row) for row in meta_rows}
+    except sqlite3.OperationalError:
+        metadata = {}
     if max_weight * count < 1:
         return {
             "api_version": "v2",
@@ -1816,16 +1841,126 @@ def optimize_portfolio(
     var99_loss = -var99_return
     es95_loss = -es95_return
     es99_loss = -es99_return
+    covariance = returns.cov().to_numpy() * WEEKS
+    asset_vol = np.sqrt(np.maximum(np.diag(covariance), 0.0))
+    portfolio_var = np.einsum("ij,jk,ik->i", matrix, covariance, matrix)
+    marginal = matrix @ covariance
+    contributions_matrix = np.divide(
+        matrix * marginal,
+        portfolio_var[:, None],
+        out=np.zeros_like(matrix),
+        where=portfolio_var[:, None] > 1e-20,
+    )
+    contribution_sum = contributions_matrix.sum(axis=1)
+    contribution_hhi = np.divide(
+        1.0,
+        np.square(contributions_matrix).sum(axis=1),
+        out=np.ones(len(matrix)),
+        where=portfolio_var > 1e-20,
+    )
+    corr_matrix = returns.corr().to_numpy()
+    eigenvalues = np.maximum(np.linalg.eigvalsh(corr_matrix), 0.0)
+    correlation_effective_n = (
+        float(1 / np.square(eigenvalues / eigenvalues.sum()).sum())
+        if eigenvalues.sum() > 0 else None
+    )
+    effective_risk_n = np.minimum(
+        contribution_hhi,
+        correlation_effective_n if correlation_effective_n is not None else np.inf,
+    )
+    if np.any(portfolio_var <= 1e-20):
+        effective_risk_n[portfolio_var <= 1e-20] = np.nan
+
+    concentration_limits = {
+        "strategy": max_strategy_weight,
+        "manager": max_manager_weight,
+        "source": max_source_weight,
+    }
+    concentration_masks = {}
+    for dimension in concentration_limits:
+        metadata_key = (
+            "primary_source" if dimension == "source" else dimension
+        )
+        values_by_symbol = [
+            metadata.get(symbol, {}).get(metadata_key) or "(未分类)"
+            for symbol in symbols
+        ]
+        for label in sorted(set(values_by_symbol)):
+            concentration_masks[(dimension, label)] = np.array(
+                [value == label for value in values_by_symbol],
+                dtype=float,
+            )
+    concentration_ok = np.ones(len(matrix), dtype=bool)
+    concentration_values = {
+        dimension: {} for dimension in concentration_limits
+    }
+    for (dimension, label), mask in concentration_masks.items():
+        values = matrix @ mask
+        concentration_values[dimension][label] = values
+        concentration_ok &= values <= concentration_limits[dimension] + 1e-12
+
+    stress_dates = set()
+    stress_dates = set()
+    try:
+        market_conn = connect()
+        stress_dates = {
+            row["trade_date"]
+            for row in market_conn.execute(
+                """
+                SELECT trade_date FROM market_regimes
+                WHERE method='independent_all_share_trailing_104w_q20'
+                  AND is_proxy=0 AND regime='stress'
+                """
+            )
+        }
+        market_conn.close()
+    except sqlite3.OperationalError:
+        stress_dates = set()
+    date_strings = returns.index.strftime("%Y-%m-%d")
+    stress_mask = date_strings.isin(stress_dates)
+    if stress_mask.any():
+        stress_returns = portfolio_returns[stress_mask]
+        stress_mean = stress_returns.mean(axis=0)
+        stress_worst = stress_returns.min(axis=0)
+    else:
+        stress_mean = np.full(len(matrix), np.nan)
+        stress_worst = np.full(len(matrix), np.nan)
+
+    weights_frame = pd.DataFrame(portfolio_returns)
+    worst_4w = weights_frame.rolling(4).apply(
+        lambda values: np.prod(1 + values) - 1, raw=True
+    ).min().to_numpy()
+    worst_12w = weights_frame.rolling(12).apply(
+        lambda values: np.prod(1 + values) - 1, raw=True
+    ).min().to_numpy()
+    worst_26w = weights_frame.rolling(26).apply(
+        lambda values: np.prod(1 + values) - 1, raw=True
+    ).min().to_numpy()
+
+    stressed_cov_vol = (
+        (1 - correlation_shock) * portfolio_var
+        + correlation_shock * np.square(matrix @ asset_vol)
+    ) * np.square(volatility_shock)
+    stressed_vol = np.sqrt(np.maximum(stressed_cov_vol, 0.0))
     feasible = (
         (mdd >= -mdd_limit)
         & (es95_loss <= es95_limit)
         & (es99_loss <= es99_limit)
+        & concentration_ok
         & np.isfinite(cagr)
         & np.isfinite(sharpe)
     )
     if feasible.any():
         order = np.where(feasible)[0]
-        message = f"在 {int(feasible.sum()):,} 个可行组合中按 CAGR 排序"
+        objective_label = {
+            "growth": "长期几何收益",
+            "risk_constrained_growth": "约束下几何收益与夏普",
+            "survival": "压力生存能力",
+        }[objective]
+        message = (
+            f"在 {int(feasible.sum()):,} 个可行组合中按"
+            f"{objective_label}排序"
+        )
         output_indices = order
         is_feasible_result = True
     else:
@@ -1837,14 +1972,80 @@ def optimize_portfolio(
         output_indices = np.argsort(violation)
         is_feasible_result = False
         message = "没有组合同时满足全部硬约束；不输出推荐组合"
-    ranked = sorted(
-        output_indices.tolist(),
-        key=lambda index: (
-            float(cagr[index]) if np.isfinite(cagr[index]) else -999,
-            float(sharpe[index]) if np.isfinite(sharpe[index]) else -999,
-        ),
-        reverse=True,
-    )
+    def objective_key(index: int) -> tuple:
+        cagr_value = float(cagr[index]) if np.isfinite(cagr[index]) else -999
+        sharpe_value = (
+            float(sharpe[index]) if np.isfinite(sharpe[index]) else -999
+        )
+        stress_value = (
+            float(stress_mean[index])
+            if np.isfinite(stress_mean[index]) else -999
+        )
+        if objective == "growth":
+            return (cagr_value, sharpe_value)
+        if objective == "survival":
+            return (
+                stress_value,
+                -float(es99_loss[index]),
+                -float(es95_loss[index]),
+                float(mdd[index]),
+                cagr_value,
+            )
+        return (cagr_value, sharpe_value, -float(es99_loss[index]))
+
+    ranked = sorted(output_indices.tolist(), key=objective_key, reverse=True)
+
+    pareto_indices = []
+    if feasible.any():
+        feasible_indices = np.where(feasible)[0]
+        if len(feasible_indices) > 800:
+            keep = set(
+                feasible_indices[
+                    np.argsort(-np.nan_to_num(cagr[feasible_indices], nan=-999))[:250]
+                ].tolist()
+            )
+            keep.update(
+                feasible_indices[
+                    np.argsort(-np.nan_to_num(stress_mean[feasible_indices], nan=-999))[:250]
+                ].tolist()
+            )
+            keep.update(
+                feasible_indices[
+                    np.argsort(-np.nan_to_num(effective_risk_n[feasible_indices], nan=-999))[:250]
+                ].tolist()
+            )
+            feasible_indices = np.array(sorted(keep), dtype=int)
+        for candidate_index in feasible_indices:
+            dominated = False
+            for other_index in feasible_indices:
+                if candidate_index == other_index:
+                    continue
+                no_worse = (
+                    cagr[other_index] >= cagr[candidate_index]
+                    and mdd[other_index] >= mdd[candidate_index]
+                    and es95_loss[other_index] <= es95_loss[candidate_index]
+                    and es99_loss[other_index] <= es99_loss[candidate_index]
+                    and (
+                        not np.isfinite(stress_mean[other_index])
+                        or not np.isfinite(stress_mean[candidate_index])
+                        or stress_mean[other_index] >= stress_mean[candidate_index]
+                    )
+                )
+                strictly_better = (
+                    cagr[other_index] > cagr[candidate_index]
+                    or mdd[other_index] > mdd[candidate_index]
+                    or es95_loss[other_index] < es95_loss[candidate_index]
+                    or es99_loss[other_index] < es99_loss[candidate_index]
+                    or stress_mean[other_index] > stress_mean[candidate_index]
+                )
+                if no_worse and strictly_better:
+                    dominated = True
+                    break
+            if not dominated:
+                pareto_indices.append(int(candidate_index))
+        pareto_indices = sorted(
+            pareto_indices, key=objective_key, reverse=True
+        )[:20]
     solutions = []
     diagnostic_solutions = []
     signatures = set()
@@ -1877,6 +2078,35 @@ def optimize_portfolio(
             "weight_sum": float(weights.sum()),
             "max_single_weight": float(weights.max()),
             "feasible": bool(feasible[index]),
+            "risk_contributions": {
+                symbol: float(contributions_matrix[index, position])
+                for position, symbol in enumerate(symbols)
+            },
+            "risk_contribution_sum": _safe_number(
+                contribution_sum[index]
+            ),
+            "effective_risk_n": _safe_number(
+                effective_risk_n[index]
+            ),
+            "correlation_effective_n": correlation_effective_n,
+            "concentration": {
+                dimension: {
+                    label: float(values[index])
+                    for label, values in labels.items()
+                }
+                for dimension, labels in concentration_values.items()
+            },
+            "worst_4w": _safe_number(worst_4w[index]),
+            "worst_12w": _safe_number(worst_12w[index]),
+            "worst_26w": _safe_number(worst_26w[index]),
+            "stress_mean_week": _safe_number(stress_mean[index]),
+            "stress_worst_week": _safe_number(stress_worst[index]),
+            "stressed_annual_vol": _safe_number(stressed_vol[index]),
+            "constraint_margins": {
+                "mdd": _safe_number(-mdd_limit - abs(float(mdd[index]))),
+                "es95": _safe_number(es95_limit - float(es95_loss[index])),
+                "es99": _safe_number(es99_limit - float(es99_loss[index])),
+            },
         }
         if is_feasible_result:
             solutions.append(solution)
@@ -1886,6 +2116,23 @@ def optimize_portfolio(
             diagnostic_solutions.append(solution)
             if len(diagnostic_solutions) >= 3:
                 break
+    pareto_front = []
+    for index in pareto_indices[:20]:
+        weights = matrix[index]
+        pareto_front.append({
+            "weights": {
+                symbol: float(weight)
+                for symbol, weight in zip(symbols, weights)
+            },
+            "annual_return": _safe_number(cagr[index]),
+            "annual_vol": _safe_number(vol[index]),
+            "sharpe": _safe_number(sharpe[index]),
+            "max_drawdown": _safe_number(mdd[index]),
+            "es95_loss": _safe_number(es95_loss[index]),
+            "es99_loss": _safe_number(es99_loss[index]),
+            "stress_mean_week": _safe_number(stress_mean[index]),
+            "effective_risk_n": _safe_number(effective_risk_n[index]),
+        })
     return {
         "api_version": "v2",
         "metric_version": config.metric_version,
@@ -1893,19 +2140,28 @@ def optimize_portfolio(
         "message": message,
         "feasible_count": int(feasible.sum()),
         "samples": int(len(matrix)),
+        "objective": objective,
         "solutions": solutions,
+        "pareto_front": pareto_front,
         "diagnostic_solutions": diagnostic_solutions,
         "method_status": {
             "risk_parity_converged": parity_converged,
             "risk_parity_iterations": parity_iterations,
             "risk_parity_error": parity_error,
             "random_seed": random_seed,
+            "deterministic_candidates": 3,
+            "random_candidates": len(random_weights),
         },
         "constraints": {
             "max_weight": max_weight,
+            "max_strategy_weight": max_strategy_weight,
+            "max_manager_weight": max_manager_weight,
+            "max_source_weight": max_source_weight,
             "mdd_limit": mdd_limit,
             "es95_limit": es95_limit,
             "es99_limit": es99_limit,
+            "volatility_shock": volatility_shock,
+            "correlation_shock": correlation_shock,
         },
         "sample_start": returns.index[0].strftime("%Y-%m-%d"),
         "sample_end": returns.index[-1].strftime("%Y-%m-%d"),

@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="980" viewBox="0 0 1500 980">
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1180" viewBox="0 0 1500 1180">
   <defs>
     <style>
       .box{fill:#f8fafc;stroke:#94a3b8;stroke-width:2;rx:14}
@@ -75,4 +75,18 @@
   <path class="arrow" d="M745 560 L480 690"/>
   <path class="arrow" d="M1170 560 L1020 690"/>
   <path class="arrow" d="M480 785 L840 785"/>
+
+  <rect class="box core" x="240" y="930" width="440" height="180" rx="14"/>
+  <text x="460" y="965" text-anchor="middle" class="label">Phase 4/5 严格多目标优化</text>
+  <text x="460" y="1000" text-anchor="middle" class="small">增长 / 风险约束增长 / 生存优先</text>
+  <text x="460" y="1028" text-anchor="middle" class="small">集中度、风险贡献、ES、压力冲击</text>
+  <text x="460" y="1056" text-anchor="middle" class="small">确定性基准 + 多起点 + Pareto 前沿</text>
+
+  <rect class="box core" x="820" y="930" width="440" height="180" rx="14"/>
+  <text x="1040" y="965" text-anchor="middle" class="label">Phase 6 Walk-Forward</text>
+  <text x="1040" y="1000" text-anchor="middle" class="small">滚动训练 + embargo + 独立测试</text>
+  <text x="1040" y="1028" text-anchor="middle" class="small">样本外收益、MDD、ES、约束突破</text>
+  <text x="1040" y="1056" text-anchor="middle" class="small">基准比较、权重稳定性、通过/警示</text>
+
+  <path class="arrow" d="M680 1000 L820 1000"/>
 </svg>
