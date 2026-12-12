@@ -20,6 +20,7 @@ from pathlib import Path
 
 from browser_crawl import check_response, find_browser
 from nuxt_payload import extract_funds, parse_html
+from priority_queue import build_order_sql
 
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data"
@@ -423,7 +424,20 @@ def save_performance_payload(
     if not rows:
         raise RuntimeError("完整历史收益曲线没有可解析数据")
     conn.executemany(
+        # 必须显式写列名，不能用 VALUES(...) 的位置绑定。
+        # 2026-12-11 19:35 发现的事故：split_raw / reward_raw 原本是后期用
+        # ALTER TABLE ADD COLUMN 补上的，SQLite 把新列追加在末尾，物理列序变成
+        #   ..., dividend_raw, source_url, captured_at, split_raw, reward_raw
+        # 而位置绑定按建表语句里的逻辑顺序写，导致 4 列整体错位：
+        #   写进 split_raw 的是 URL、写进 reward_raw 的是时间戳，
+        #   而 source_url / captured_at 反而收到原 split/reward 值（多为空）。
+        # 后果：溯源字段丢失、分红/拆分原始值串位。已入库 1,044,464 行受影响，
+        # 但因分析库只取 fund_id / data_date / nav_index_rebased（位于前 7 位，
+        # 未错位），指标计算未被污染。
         """INSERT INTO private_performance_history
+        (fund_id, data_date, cumulative_return_pct, nav_index_rebased,
+         benchmark_name, benchmark_return_pct, excess_return_pct,
+         dividend_raw, split_raw, reward_raw, source_url, captured_at)
         VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(fund_id,data_date) DO UPDATE SET
             cumulative_return_pct=excluded.cumulative_return_pct,
             nav_index_rebased=excluded.nav_index_rebased,
@@ -542,11 +556,14 @@ def main() -> int:
     )
     parser.add_argument(
         "--order",
-        choices=("fund_id", "inception"),
+        choices=("fund_id", "inception", "core"),
         default="fund_id",
         help=(
             "待采产品的取用顺序：fund_id=按编号字典序（默认，兼容旧行为）；"
-            "inception=按成立日期从早到晚，优先采集历史最长的产品"
+            "inception=按成立日期从早到晚，优先采集历史最长的产品；"
+            "core=按研究域分块推进（量化指增→多策略多资产→宏观策略，"
+            "口径定义见 priority_queue.py），域内按成立日期从早到晚，"
+            "三域采完后自动落回 inception 顺序"
         ),
     )
     parser.add_argument(
@@ -573,6 +590,10 @@ def main() -> int:
         sql += (" ORDER BY CASE WHEN f.inception_date IS NULL"
                 " OR trim(f.inception_date)='' THEN 1 ELSE 0 END,"
                 " f.inception_date, f.fund_id")
+    elif args.order == "core":
+        # 分域推进：排序键唯一来源是 priority_queue.py，与 crawl_loop 共用，
+        # 避免探测（1 只）与续采（7 只）两处口径漂移导致重复采集。
+        sql += build_order_sql(True)
     else:
         sql += " ORDER BY f.fund_id"
     if args.limit:

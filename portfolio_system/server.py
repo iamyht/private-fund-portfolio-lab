@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 import pandas as pd
 import numpy as np
@@ -31,8 +31,14 @@ from .analytics import (
     primary_weekly_returns,
     series_metrics,
 )
-from .migrations import ensure_schema
+from .migrations import CURRENT_SCHEMA_VERSION, ensure_schema
 from .integrate import OUT_DB
+from .candidate_pool import (
+    build_candidate_pool,
+    get_candidate_pool_run,
+    list_candidate_pool_runs,
+    query_candidate_pool_items,
+)
 from .market_data_engine import market_summary
 from .screening_engine import (
     compare_group_portfolios,
@@ -47,10 +53,17 @@ from .screening_engine import (
     save_custom_preset,
 )
 from .walk_forward import get_walk_forward_run, run_walk_forward
+from .unified_universe import (
+    instrument_detail,
+    query_instruments,
+    suggest_instruments,
+    universe_stats,
+)
 
 
 ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "static"
+APP_VERSION = "1.3.0"
 
 
 def rows_json(rows: list[sqlite3.Row]) -> list[dict]:
@@ -597,16 +610,76 @@ class Handler(BaseHTTPRequestHandler):
             self.serve_file(STATIC / parsed.path.removeprefix("/static/"))
             return
         if parsed.path == "/api/health":
-            self.send_json({"ok": OUT_DB.exists(), "database": str(OUT_DB)})
+            self.send_json({
+                "ok": OUT_DB.exists(),
+                "app_version": APP_VERSION,
+                "schema_version": CURRENT_SCHEMA_VERSION,
+                "database": str(OUT_DB),
+            })
             return
         if parsed.path == "/api/meta":
             self.send_json(meta_payload())
             return
+        if parsed.path == "/api/v3/universe":
+            self.send_json(universe_stats())
+            return
+        if parsed.path == "/api/candidate-pools":
+            query = parse_qs(parsed.query)
+            limit = int((query.get("limit") or ["20"])[0])
+            self.send_json(list_candidate_pool_runs(limit))
+            return
+        if parsed.path.startswith("/api/candidate-pools/"):
+            parts = parsed.path.strip("/").split("/")
+            try:
+                run_id = int(parts[2])
+            except (IndexError, ValueError):
+                self.send_json({"error": "无效候选池编号"}, 400)
+                return
+            if len(parts) == 3:
+                try:
+                    self.send_json(get_candidate_pool_run(run_id))
+                except KeyError:
+                    self.send_json({"error": "候选池不存在"}, 404)
+                return
+            if len(parts) == 4 and parts[3] == "items":
+                query = parse_qs(parsed.query)
+                try:
+                    payload = query_candidate_pool_items(
+                        run_id,
+                        decision=(query.get("decision") or [""])[0],
+                        asset_class=(
+                            query.get("asset_class") or [""]
+                        )[0],
+                        volatility_layer=(
+                            query.get("layer") or [""]
+                        )[0],
+                        strategy=(query.get("strategy") or [""])[0],
+                        q=(query.get("q") or [""])[0],
+                        page=int((query.get("page") or ["1"])[0]),
+                        size=int((query.get("size") or ["100"])[0]),
+                    )
+                    self.send_json(payload)
+                except KeyError:
+                    self.send_json({"error": "候选池不存在"}, 404)
+                except (TypeError, ValueError) as exc:
+                    self.send_json({"error": str(exc)}, 400)
+                return
+            self.send_error(HTTPStatus.NOT_FOUND)
+            return
         if parsed.path == "/api/products":
-            self.send_json(query_products(parse_qs(parsed.query)))
+            params = parse_qs(parsed.query)
+            universe = (params.get("universe") or ["private"])[0]
+            if universe in {"public", "all"}:
+                self.send_json(query_instruments(params))
+            else:
+                self.send_json(query_products(params))
             return
         if parsed.path == "/api/suggestions":
-            self.send_json(suggestions_payload())
+            universe = (parse_qs(parsed.query).get("universe") or ["private"])[0]
+            if universe in {"public", "all"}:
+                self.send_json(suggest_instruments(universe))
+            else:
+                self.send_json(suggestions_payload())
             return
         if parsed.path == "/api/portfolio/runs":
             conn = connect()
@@ -827,9 +900,12 @@ class Handler(BaseHTTPRequestHandler):
                     })
                 return
         if parsed.path.startswith("/api/product/"):
-            canonical_id = parsed.path.rsplit("/", 1)[-1]
+            canonical_id = unquote(parsed.path.rsplit("/", 1)[-1])
             try:
-                self.send_json(product_payload(canonical_id))
+                if canonical_id.startswith("OF:"):
+                    self.send_json(instrument_detail(canonical_id))
+                else:
+                    self.send_json(product_payload(canonical_id))
             except KeyError:
                 self.send_json({"error": "产品不存在"}, 404)
             return
@@ -842,9 +918,12 @@ class Handler(BaseHTTPRequestHandler):
             "/api/optimize",
             "/api/v2/portfolio/analyze",
             "/api/v2/portfolio/optimize",
+            "/api/v3/portfolio/analyze",
+            "/api/v3/portfolio/optimize",
             "/api/screening/run",
             "/api/screening/run-all",
             "/api/screening/presets",
+            "/api/candidate-pools/build",
             "/api/walk-forward",
         ):
             self.send_error(HTTPStatus.NOT_FOUND)
@@ -852,6 +931,17 @@ class Handler(BaseHTTPRequestHandler):
         try:
             length = int(self.headers.get("Content-Length", "0"))
             body = json.loads(self.rfile.read(length) or b"{}")
+            if parsed.path == "/api/candidate-pools/build":
+                self.send_json(
+                    build_candidate_pool(
+                        name=str(body.get("name", "")),
+                        universe_scope=str(
+                            body.get("universe", "all")
+                        ),
+                        parameters=body.get("parameters") or {},
+                    )
+                )
+                return
             if parsed.path == "/api/screening/run":
                 preset_id = str(body.get("preset_id", ""))
                 if not preset_id:
@@ -917,7 +1007,11 @@ class Handler(BaseHTTPRequestHandler):
             if not 2 <= len(ids) <= 20:
                 raise ValueError("请选择 2 至 20 只产品")
             risk_free = float(body.get("risk_free_rate", 0.0))
-            if parsed.path in ("/api/analyze", "/api/v2/portfolio/analyze"):
+            if parsed.path in (
+                "/api/analyze",
+                "/api/v2/portfolio/analyze",
+                "/api/v3/portfolio/analyze",
+            ):
                 weights = body.get("weights")
                 weights = [float(x) for x in weights] if weights else None
                 result = analyze_portfolio(
@@ -940,6 +1034,12 @@ class Handler(BaseHTTPRequestHandler):
                     ),
                     max_source_weight=float(
                         body.get("max_source_weight", 0.80)
+                    ),
+                    max_asset_class_weight=float(
+                        body.get("max_asset_class_weight", 0.85)
+                    ),
+                    max_family_weight=float(
+                        body.get("max_family_weight", 0.20)
                     ),
                     mdd_limit=float(body.get("mdd_limit", 0.20)),
                     es95_limit=float(body.get("es95_limit", 0.08)),

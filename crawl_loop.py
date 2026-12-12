@@ -31,6 +31,8 @@ import traceback
 from datetime import datetime
 from pathlib import Path
 
+from priority_queue import PRIORITY_LABEL, build_order_sql
+
 ROOT = Path(r"D:\mysw\私募排排")
 PYEXE = ROOT / ".venv" / "Scripts" / "python.exe"
 PY315 = Path(r"C:\Python315\python.exe")
@@ -73,6 +75,18 @@ ROUND_EXEC_MIN = 1.8               # 实测单轮采集耗时（探测 + 续采�
 # 日均产能按参数推导，而不是硬编码。教训：12-11 把 45 分钟改成 35 分钟后，
 # 报告里的 ETA 仍按旧的 240 只/天计算，连续给出了偏差 30% 的"15.5 天"。
 DAILY_CAPACITY = int(1440 / (ROUND_PAUSE_MIN + ROUND_EXEC_MIN) * (PROBE_COUNT + FOLLOW_COUNT))
+
+# 核心域优先队列（2026-12-11 19:05 口径修正后）。
+#   用户确认为核心研究域：量化指增 / 宏观策略 / 多策略多资产。
+#   判定改为读站点结构化字段 third_strategy / second_strategy，不再按产品名称猜测：
+#   名称口径只能识别 331 只指增，策略字段能识别 531 只（漏掉的 237 只多为
+#   红利指增、其他指增，名称里没有"指增"二字）；且名称口径完全未覆盖宏观策略
+#   与复合策略。三域并集 1,261 只，待采 934 只，约 3.0 天到位。
+#   实现（19:45 改为分域顺序）：域分层作排序键第一位，指增→复合→宏观→其余，
+#   域内仍按成立日升序；三域采完后该键恒为 3，顺序自动退回纯 inception，
+#   不需要额外的开关状态。这样量化指增可单独整块到位，不必等另两域。
+#   口径唯一定义在 priority_queue.py，与 performance_history.py --order core 共用。
+PRIORITY_ORDER = True
 
 MARKERS = (
     "账户安全验证", "访问频率过高", "异常浏览行为", "短信验证",
@@ -195,29 +209,28 @@ def snapshot() -> dict:
 
 
 def next_pending_fund() -> str | None:
-    """按「业绩年限从长到短」取下一个待采产品。
+    """取下一个待采产品：核心域优先，组内按「业绩年限从长到短」。
 
-    排序口径（2026-12-10 用户指定，用成立日期作为年限的客观代理）：
-      1. inception_date 升序 —— 成立越早、可核算的历史越长，越先采；
-      2. 成立日期缺失的排最后（实测 3,972 只待采全部有日期，该分支仅作兜底）；
-      3. fund_id 兜底，保证顺序稳定、断点续跑可复现。
+    排序口径（与 performance_history.py --order core 完全一致，定义见
+    priority_queue.py）：
+      1. 核心域（量化指增 / 宏观策略 / 多策略多资产）排 0，其余排 1；
+         核心域采完后该键恒为 1，顺序自动退回纯 inception —— 不需要额外的
+         开关状态，也不会有「队列采空后停住」的风险；
+      2. inception_date 升序 —— 成立越早、可核算的历史越长，越先采；
+      3. 成立日期缺失的排最后（实测待采全部有日期，该分支仅作兜底）；
+      4. fund_id 兜底，保证顺序稳定、断点续跑可复现。
 
-    实测收益（待采 3,972 只）：2014-2023 年成立的 2,137 只具备 ≥3 年业绩，
-    会在前约 8.9 天到位；若沿用 fund_id 字典序，同样 8.9 天只能覆盖到
-    2021 年前后成立的一部分，样本可用性显著更差。
+    注意：这里只决定「探测的那 1 只」，续采 7 只由 performance_history.py
+    自行排序；两处必须用同一口径，否则探测与续采会错位。
     """
     con = sqlite3.connect(DB)
     try:
         row = con.execute(
-            """SELECT f.fund_id FROM funds f
+            f"""SELECT f.fund_id FROM funds f
                LEFT JOIN private_performance_progress p ON p.fund_id=f.fund_id
                WHERE f.fund_type='私募'
                  AND (p.status IS NULL OR p.status='failed')
-               ORDER BY
-                 CASE WHEN f.inception_date IS NULL
-                        OR trim(f.inception_date)='' THEN 1 ELSE 0 END,
-                 f.inception_date ASC,
-                 f.fund_id ASC
+               {build_order_sql(PRIORITY_ORDER)}
                LIMIT 1"""
         ).fetchone()
         return row[0] if row else None
@@ -283,9 +296,10 @@ def run_stage(name: str, cmd: list[str], timeout: int) -> dict:
 
 
 def crawl_cmd(extra: list[str]) -> list[str]:
+    order = "core" if PRIORITY_ORDER else "inception"
     return [
         str(PYEXE), "performance_history.py", "--cdp-url", CDP,
-        "--batch-size", "1", "--chart-mode", "--order", "inception",
+        "--batch-size", "1", "--chart-mode", "--order", order,
         "--delay", str(DELAY), "--timeout", str(TIMEOUT),
         *extra,
     ]

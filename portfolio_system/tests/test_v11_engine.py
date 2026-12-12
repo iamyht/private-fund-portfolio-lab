@@ -14,6 +14,7 @@ from portfolio_system.analytics import (
     drawdown_details,
     interval_metrics,
     optimize_portfolio,
+    portfolio_return_tables,
     project_capped_simplex,
     risk_parity_weights_with_status,
     series_metrics,
@@ -269,6 +270,36 @@ class Phase1MetricTests(unittest.TestCase):
         )
         self.assertTrue(years[2026]["partial"])
         self.assertTrue(years[2026]["months"][1]["partial"])
+        self.assertTrue(years[2024]["partial"])
+        self.assertTrue(years[2024]["months"][11]["partial"])
+
+    def test_portfolio_return_tables_make_ytd_match_current_calendar_year(self):
+        index = pd.date_range(
+            "2025-06-06",
+            "2026-02-27",
+            freq="W-FRI",
+        )
+        returns = pd.Series(
+            np.tile([0.002, -0.001, 0.003, 0.001], len(index) // 4 + 1)[
+                : len(index)
+            ],
+            index=index,
+            dtype=float,
+        )
+        intervals, calendar_returns = portfolio_return_tables(returns)
+        ytd = next(item for item in intervals if item["key"] == "ytd")
+        current_year = next(
+            item
+            for item in calendar_returns["years"]
+            if item["year"] == calendar_returns["current_year"]
+        )
+        self.assertEqual(len(intervals), 9)
+        self.assertTrue(current_year["partial"])
+        self.assertAlmostEqual(
+            ytd["period_return"],
+            current_year["annual_return"],
+            places=12,
+        )
 
 
 class Phase1WeightTests(unittest.TestCase):

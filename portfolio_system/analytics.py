@@ -60,6 +60,13 @@ def connect(readonly: bool = True) -> sqlite3.Connection:
     return conn
 
 
+def _table_exists(conn: sqlite3.Connection, table: str) -> bool:
+    return conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+        (table,),
+    ).fetchone() is not None
+
+
 def _safe_number(value: float | np.floating | None) -> float | None:
     if value is None:
         return None
@@ -760,10 +767,16 @@ def calendar_return_matrix(series: pd.Series) -> dict:
             "label": f"{year}（今年）" if year == last_date.year else str(year),
             "annual_return": annual_return,
             "partial": bool(
-                year == last_date.year
-                and not (
-                    last_date.month == 12
-                    and last_date >= pd.Timestamp(year=year, month=12, day=31)
+                (
+                    year == first_date.year
+                    and not (first_date.month == 1 and first_date.day == 1)
+                )
+                or (
+                    year == last_date.year
+                    and not (
+                        last_date.month == 12
+                        and last_date.day == 31
+                    )
                 )
             ),
             "months": month_rows,
@@ -774,6 +787,46 @@ def calendar_return_matrix(series: pd.Series) -> dict:
         "sample_end": str(last_date.date()),
         "years": years,
     }
+
+
+def portfolio_return_tables(
+    portfolio_returns: pd.Series,
+    config: MetricConfig | None = None,
+) -> tuple[list[dict], dict]:
+    """Build interval and calendar return tables from portfolio returns."""
+    if portfolio_returns.empty:
+        return [], {"current_year": None, "years": []}
+    config = config or MetricConfig()
+    portfolio_nav = pd.Series(
+        np.concatenate(([1.0], np.cumprod(1 + portfolio_returns.to_numpy()))),
+        index=pd.DatetimeIndex(
+            [
+                portfolio_returns.index[0] - pd.Timedelta(days=1),
+                *portfolio_returns.index,
+            ]
+        ),
+    )
+    intervals = interval_metrics(portfolio_nav, config=config)
+    calendar_returns = calendar_return_matrix(portfolio_nav)
+    current_year = calendar_returns.get("current_year")
+    current_year_row = next(
+        (
+            item
+            for item in calendar_returns.get("years", [])
+            if item.get("year") == current_year
+        ),
+        None,
+    )
+    current_year_return = (
+        current_year_row.get("annual_return") if current_year_row else None
+    )
+    if current_year_return is not None:
+        for item in intervals:
+            if item.get("key") == "ytd":
+                # Calendar YTD includes the first disclosed return in January;
+                # the interval window otherwise starts at that period's end NAV.
+                item["period_return"] = float(current_year_return)
+    return intervals, calendar_returns
 
 
 METRICS_SCHEMA = """
@@ -1131,6 +1184,14 @@ def primary_weekly_returns(ids: list[str]) -> pd.DataFrame:
     if not ids:
         return pd.DataFrame()
     conn = connect()
+    if _table_exists(conn, "instrument_catalog"):
+        conn.close()
+        from .unified_universe import load_weekly_returns
+
+        unified = load_weekly_returns(ids)
+        if not unified.empty:
+            return unified
+        conn = connect()
     placeholders = ",".join("?" for _ in ids)
     rows = conn.execute(
         f"""
@@ -1611,6 +1672,10 @@ def analyze_portfolio(
         raise ValueError("所选产品共同历史不足 12 周")
     portfolio_returns = aligned.to_numpy() @ weights_array
     metrics = _metric_payload(portfolio_returns, risk_free_rate, config)
+    portfolio_intervals, portfolio_calendar = portfolio_return_tables(
+        pd.Series(portfolio_returns, index=aligned.index),
+        config=config,
+    )
     cov = aligned.cov().to_numpy() * WEEKS
     contributions = _risk_contributions(cov, weights_array)
     effective_n = (
@@ -1707,21 +1772,45 @@ def analyze_portfolio(
 
     conn = connect()
     placeholders = ",".join("?" for _ in available)
-    meta_rows = conn.execute(
-        f"""
-        SELECT m.canonical_id,m.display_name,m.strategy,m.company,m.manager,
-               m.primary_source,m.nav_count,m.years,m.annual_return,m.annual_vol,
-               m.metric_version,m.annual_arithmetic_return,m.sharpe,
-               m.sharpe_cagr_legacy,m.max_drawdown,m.es95,m.es99,
-               m.es95_loss,m.es99_loss,m.var95_loss,m.var99_loss,
-               m.skew,m.excess_kurtosis,m.median_gap_days,m.frequency_class,
-               m.autocorr1,m.zero_return_rate,m.smoothing_flag,m.warnings_json
-        FROM product_metrics m
-        WHERE m.canonical_id IN ({placeholders})
-        """,
-        available,
-    ).fetchall()
-    conn.close()
+    try:
+        if _table_exists(conn, "instrument_metric_snapshot"):
+            meta_rows = conn.execute(
+                f"""
+                SELECT m.global_id AS canonical_id,m.display_name,m.strategy,
+                       m.company,m.manager,m.asset_class,m.primary_source,
+                       m.nav_count,m.years,m.annual_return,m.annual_vol,
+                       m.metric_version,m.annual_arithmetic_return,m.sharpe,
+                       m.sharpe_cagr_legacy,m.max_drawdown,m.es95,m.es99,
+                       m.es95_loss,m.es99_loss,m.var95_loss,m.var99_loss,
+                       m.skew,m.excess_kurtosis,m.median_gap_days,
+                       m.frequency_class,m.autocorr1,m.zero_return_rate,
+                       m.smoothing_flag,m.warnings_json
+                FROM instrument_metric_snapshot m
+                WHERE m.global_id IN ({placeholders})
+                """,
+                available,
+            ).fetchall()
+        else:
+            meta_rows = []
+        if not meta_rows:
+            meta_rows = conn.execute(
+                f"""
+                SELECT m.canonical_id,m.display_name,m.strategy,m.company,m.manager,
+                       'private' AS asset_class,
+                       m.primary_source,m.nav_count,m.years,m.annual_return,
+                       m.annual_vol,m.metric_version,m.annual_arithmetic_return,
+                       m.sharpe,m.sharpe_cagr_legacy,m.max_drawdown,m.es95,m.es99,
+                       m.es95_loss,m.es99_loss,m.var95_loss,m.var99_loss,
+                       m.skew,m.excess_kurtosis,m.median_gap_days,
+                       m.frequency_class,m.autocorr1,m.zero_return_rate,
+                       m.smoothing_flag,m.warnings_json
+                FROM product_metrics m
+                WHERE m.canonical_id IN ({placeholders})
+                """,
+                available,
+            ).fetchall()
+    finally:
+        conn.close()
     meta = {row["canonical_id"]: dict(row) for row in meta_rows}
     group_analysis = _group_analysis(
         available,
@@ -1771,6 +1860,8 @@ def analyze_portfolio(
             for key, weight in zip(available, weights_array)
         },
         "metrics": metrics,
+        "intervals": portfolio_intervals,
+        "calendar_returns": portfolio_calendar,
         "risk_contributions": {
             key: float(value)
             for key, value in zip(available, contributions)
@@ -1856,6 +1947,8 @@ def optimize_portfolio(
     max_strategy_weight: float = 0.65,
     max_manager_weight: float = 0.45,
     max_source_weight: float = 0.80,
+    max_asset_class_weight: float = 1.0,
+    max_family_weight: float = 1.0,
     mdd_limit: float = 0.20,
     es95_limit: float = 0.08,
     es99_limit: float = 0.15,
@@ -1874,6 +1967,10 @@ def optimize_portfolio(
         raise ValueError("不支持的优化目标")
     if not 0 <= max_weight <= 1:
         raise ValueError("单产品权重上限必须在 0 到 1 之间")
+    if not 0 < max_asset_class_weight <= 1:
+        raise ValueError("资产域权重上限必须在 0 到 1 之间")
+    if not 0 < max_family_weight <= 1:
+        raise ValueError("基金家族权重上限必须在 0 到 1 之间")
     if mdd_limit <= 0 or es95_limit <= 0 or es99_limit <= 0:
         raise ValueError("风险约束必须为正数")
     config = MetricConfig(risk_free_rate=risk_free_rate)
@@ -1891,20 +1988,41 @@ def optimize_portfolio(
     symbols = list(returns.columns)
     count = len(symbols)
     metadata = {}
+    meta_conn = None
     try:
         meta_conn = connect()
         placeholders = ",".join("?" for _ in symbols)
-        meta_rows = meta_conn.execute(
-            f"""
-            SELECT canonical_id,strategy,manager,primary_source
-            FROM product_metrics WHERE canonical_id IN ({placeholders})
-            """,
-            symbols,
-        ).fetchall()
-        meta_conn.close()
+        if _table_exists(meta_conn, "instrument_metric_snapshot"):
+            meta_rows = meta_conn.execute(
+                f"""
+                SELECT m.global_id AS canonical_id,m.strategy,m.manager,
+                       m.primary_source,m.asset_class,
+                       COALESCE(c.fund_family,m.display_name) AS fund_family
+                FROM instrument_metric_snapshot m
+                LEFT JOIN instrument_catalog c ON c.global_id=m.global_id
+                WHERE m.global_id IN ({placeholders})
+                """,
+                symbols,
+            ).fetchall()
+        else:
+            meta_rows = []
+        if not meta_rows:
+            meta_rows = meta_conn.execute(
+                f"""
+                SELECT canonical_id,strategy,manager,primary_source,
+                       'private' AS asset_class,
+                       COALESCE(display_name,canonical_id) AS fund_family
+                FROM product_metrics
+                WHERE canonical_id IN ({placeholders})
+                """,
+                symbols,
+            ).fetchall()
         metadata = {row["canonical_id"]: dict(row) for row in meta_rows}
     except sqlite3.OperationalError:
         metadata = {}
+    finally:
+        if meta_conn is not None:
+            meta_conn.close()
     if max_weight * count < 1:
         return {
             "api_version": "v2",
@@ -2007,11 +2125,16 @@ def optimize_portfolio(
         "strategy": max_strategy_weight,
         "manager": max_manager_weight,
         "source": max_source_weight,
+        "asset_class": max_asset_class_weight,
+        "family": max_family_weight,
     }
     concentration_masks = {}
     for dimension in concentration_limits:
         metadata_key = (
-            "primary_source" if dimension == "source" else dimension
+            {
+                "source": "primary_source",
+                "family": "fund_family",
+            }.get(dimension, dimension)
         )
         values_by_symbol = [
             metadata.get(symbol, {}).get(metadata_key) or "(未分类)"
@@ -2289,6 +2412,8 @@ def optimize_portfolio(
             "max_strategy_weight": max_strategy_weight,
             "max_manager_weight": max_manager_weight,
             "max_source_weight": max_source_weight,
+            "max_asset_class_weight": max_asset_class_weight,
+            "max_family_weight": max_family_weight,
             "mdd_limit": mdd_limit,
             "es95_limit": es95_limit,
             "es99_limit": es99_limit,

@@ -71,12 +71,14 @@ button{cursor:pointer}
 .chip b{max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chip button{border:0;background:transparent;color:var(--muted);padding:0;font-size:15px}
 .tablewrap{overflow:auto;max-height:650px}
-table{width:100%;border-collapse:collapse;font-size:12.5px}
-th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+table{width:100%;border-collapse:collapse;font-size:12.5px;table-layout:auto}
+th,td{padding:9px 12px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap;vertical-align:middle}
 th{position:sticky;top:0;background:var(--panel2);color:var(--muted);font-weight:560;z-index:2}
 tbody tr:hover{background:var(--panel2)}
 td.name{max-width:280px;overflow:hidden;text-overflow:ellipsis}
-td.num{text-align:right;font-variant-numeric:tabular-nums}
+th.num,td.num{text-align:right;font-variant-numeric:tabular-nums}
+th.center,td.center{text-align:center}
+th.wrap,td.wrap{white-space:normal;min-width:220px}
 .pos{color:var(--accent)}.neg{color:var(--green)}
 .pill{display:inline-block;padding:2px 7px;border-radius:999px;background:var(--panel2);
   border:1px solid var(--line);font-size:11px}
@@ -204,6 +206,7 @@ input[type=range]{width:100%;accent-color:var(--accent)}
   <nav class="tabs">
     <button class="tab on" data-page="overview">数据总览</button>
     <button class="tab" data-page="screener">产品筛选</button>
+    <button class="tab" data-page="candidate">候选池构建</button>
     <button class="tab" data-page="groups">多波动筛选</button>
     <button class="tab" data-page="lab">组合实验室</button>
     <button class="tab" data-page="guide">使用说明</button>
@@ -244,6 +247,11 @@ input[type=range]{width:100%;accent-color:var(--accent)}
     <div class="layout">
       <aside class="panel pad filters">
         <h2 style="margin-bottom:15px">筛选条件</h2>
+        <div class="field"><label>产品域</label><select id="f-universe">
+          <option value="all">公募 + 私募</option>
+          <option value="private">仅私募</option>
+          <option value="public">仅公募</option>
+        </select></div>
         <div class="field"><label>名称 / 公司 / 经理</label><input id="f-q" placeholder="输入关键词"></div>
         <div class="field"><label>策略</label><select id="f-strategy"><option value="">不限</option></select></div>
         <div class="field"><label>主序列来源</label><select id="f-source"><option value="">不限</option></select></div>
@@ -308,9 +316,9 @@ input[type=range]{width:100%;accent-color:var(--accent)}
         <div class="tablewrap">
           <table>
             <thead><tr>
-              <th></th><th>产品</th><th>策略</th><th>来源</th><th>历史</th>
-              <th>年化</th><th>波动</th><th>标准夏普</th><th>最大回撤</th>
-              <th>ES95</th><th>偏度</th><th>超额峰度</th><th>剔除最佳1期</th><th>集中度</th><th>数据质量</th>
+              <th class="center"></th><th>产品</th><th>策略</th><th>来源</th><th class="num">历史</th>
+              <th class="num">年化</th><th class="num">波动</th><th class="num">标准夏普</th><th class="num">最大回撤</th>
+              <th class="num">ES95</th><th class="num">偏度</th><th class="num">超额峰度</th><th class="num">剔除最佳1期</th><th>集中度</th><th>数据质量</th>
             </tr></thead>
             <tbody id="productRows"></tbody>
           </table>
@@ -320,6 +328,135 @@ input[type=range]{width:100%;accent-color:var(--accent)}
           <span class="muted small" id="pageText">1 / 1</span>
           <button class="btn small" id="next">下一页</button>
         </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="page" id="page-candidate">
+    <div class="panel pad" style="margin-bottom:16px">
+      <div class="toolbar">
+        <div>
+          <h2 style="margin:0">正式候选池构建</h2>
+          <div class="muted small" style="margin-top:5px">
+            净值质量 → 公募/私募与策略可比组 → 组内波动层 → Pareto 劣汰 → 份额、家族与策略集中度控制。
+            每次构建都会保存完整参数、阈值、数据快照和淘汰理由。
+          </div>
+        </div>
+        <a class="btn small" href="#page-guide" data-guide-jump="guide-workflow">查看构建流程说明</a>
+      </div>
+    </div>
+    <div class="layout">
+      <aside class="panel pad filters">
+        <h2 style="margin-bottom:15px">候选池参数</h2>
+        <div class="field"><label>快照名称</label><input id="cp-name" placeholder="例如：2026Q4 稳健组合池"></div>
+        <div class="field"><label>产品域</label><select id="cp-universe">
+          <option value="all">公募 + 私募</option>
+          <option value="private">仅私募</option>
+          <option value="public">仅公募</option>
+        </select></div>
+        <div class="two">
+          <div class="field"><label>允许数据质量</label><select id="cp-grades">
+            <option value="A,B">A/B</option>
+            <option value="A">仅 A</option>
+            <option value="A,B,C">A/B/C</option>
+          </select></div>
+          <div class="field"><label>最短历史（年）</label><input id="cp-years" type="number" min="0" step="0.5" value="2"></div>
+        </div>
+        <div class="two">
+          <div class="field"><label>最低周观测</label><input id="cp-obs" type="number" min="0" step="26" value="104"></div>
+          <div class="field"><label>最低分析观测</label><input id="cp-analysisobs" type="number" min="0" step="12" value="24"></div>
+        </div>
+        <div class="two">
+          <div class="field"><label>低波上限</label><input id="cp-vollow" type="number" min="0.001" step="0.01" value="0.08"></div>
+          <div class="field"><label>中波上限</label><input id="cp-volmid" type="number" min="0.001" step="0.01" value="0.15"></div>
+        </div>
+        <div class="two">
+          <div class="field"><label>高波上限</label><input id="cp-volhigh" type="number" min="0.001" step="0.01" value="0.25"></div>
+          <div class="field"><label>同组同层上限</label><input id="cp-groupcap" type="number" min="1" step="1" value="30"></div>
+        </div>
+        <div class="two">
+          <div class="field"><label>全池候选上限</label><input id="cp-total" type="number" min="2" max="1000" step="10" value="120"></div>
+          <div class="field"><label>同家族最多</label><input id="cp-family" type="number" min="1" step="1" value="2"></div>
+        </div>
+        <div class="two">
+          <div class="field"><label>同经理最多</label><input id="cp-manager" type="number" min="1" step="1" value="2"></div>
+          <div class="field"><label>单策略最高占比</label><input id="cp-strategyshare" type="number" min="0.05" max="1" step="0.05" value="0.45"></div>
+        </div>
+        <label class="check"><input id="cp-smoothing" type="checkbox" checked> 排除估值平滑异常</label>
+        <label class="check"><input id="cp-concentration" type="checkbox" checked> 排除收益集中度过高</label>
+        <button class="btn primary" id="btn-candidate-build" style="width:100%;margin-top:12px">构建并保存候选池</button>
+        <div class="help" style="margin-top:12px">
+          淘汰不会改变原始产品库。候选池是带版本号的成员快照，可直接作为等权子集搜索或其他优化的候选来源。
+        </div>
+      </aside>
+      <div class="panel">
+        <div class="toolbar">
+          <div>
+            <b id="cpTitle">尚未载入候选池</b>
+            <span class="muted small" id="cpMeta"></span>
+          </div>
+          <div class="actions">
+            <select id="cp-run-select" class="btn"><option value="">历史快照</option></select>
+            <button class="btn small" id="btn-candidate-load">载入</button>
+          </div>
+        </div>
+        <div class="cards" id="cpSummary"></div>
+        <div class="panel pad" style="margin:12px 0;background:transparent;box-shadow:none">
+          <div class="toolbar">
+            <b>候选池成员与淘汰审计</b>
+            <div class="actions">
+              <select id="cp-decision" class="btn">
+                <option value="selected">仅入选</option>
+                <option value="">全部决策</option>
+                <option value="rejected">仅淘汰</option>
+              </select>
+              <select id="cp-domain" class="btn">
+                <option value="">全部产品域</option>
+                <option value="public">公募</option>
+                <option value="private">私募</option>
+              </select>
+              <select id="cp-layer" class="btn">
+                <option value="">全部波动层</option>
+                <option value="low">低波</option>
+                <option value="mid">中波</option>
+                <option value="high">高波</option>
+                <option value="out_of_range">超范围</option>
+                <option value="unclassified">未分类</option>
+              </select>
+              <input id="cp-query" class="btn" style="min-width:180px" placeholder="名称 / 公司 / 经理">
+              <button class="btn small" id="btn-candidate-filter">筛选</button>
+            </div>
+          </div>
+          <div class="tablewrap">
+            <table>
+              <thead><tr>
+                <th>产品</th><th>决策</th><th>域 / 策略</th><th>波动层</th>
+                <th class="num">CAGR</th><th class="num">波动</th><th class="num">Sharpe</th>
+                <th class="num">MDD</th><th class="num">ES95</th><th>质量</th><th class="wrap">进入依据 / 淘汰原因</th>
+              </tr></thead>
+              <tbody id="cpRows"><tr><td colspan="11" class="muted">暂无候选池</td></tr></tbody>
+            </table>
+          </div>
+          <div class="pager">
+            <button class="btn small" id="cp-prev" disabled>上一页</button>
+            <span class="muted small" id="cp-page">1 / 1</span>
+            <button class="btn small" id="cp-next" disabled>下一页</button>
+          </div>
+        </div>
+        <div class="panel pad" style="background:transparent;box-shadow:none">
+          <h3>可比组与波动阈值</h3>
+          <div class="tablewrap">
+            <table>
+              <thead><tr>
+                <th>可比组</th><th>波动层</th><th class="num">评估</th>
+                <th class="num">质量通过</th><th class="num">Pareto 后</th>
+                <th class="num">最终入选</th><th class="num">波动区间</th><th class="num">组中位波动</th>
+              </tr></thead>
+              <tbody id="cpGroups"><tr><td colspan="8" class="muted">构建后显示分组阈值与样本数</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="notice" id="cpNotice"></div>
       </div>
     </div>
   </section>
@@ -376,8 +513,8 @@ input[type=range]{width:100%;accent-color:var(--accent)}
         <div class="tablewrap">
           <table>
             <thead><tr>
-              <th>产品</th><th>分组</th><th>状态</th><th>CAGR</th><th>波动</th>
-              <th>Sharpe</th><th>MDD</th><th>ES95</th><th>偏度</th><th>峰度</th><th>质量</th><th>排名</th><th>淘汰/待评估原因</th><th></th>
+              <th>产品</th><th>分组</th><th>状态</th><th class="num">CAGR</th><th class="num">波动</th>
+              <th class="num">Sharpe</th><th class="num">MDD</th><th class="num">ES95</th><th class="num">偏度</th><th class="num">峰度</th><th>质量</th><th class="num">排名</th><th class="wrap">淘汰/待评估原因</th><th class="center"></th>
             </tr></thead>
             <tbody id="screeningRows"></tbody>
           </table>
@@ -589,7 +726,11 @@ input[type=range]{width:100%;accent-color:var(--accent)}
           <div class="field"><label>策略权重上限</label><input id="strategycap" type="number" step="0.05" value="0.65"></div>
           <div class="field"><label>经理权重上限</label><input id="managercap" type="number" step="0.05" value="0.45"></div>
         </div>
-        <div class="field"><label>来源权重上限</label><input id="sourcecap" type="number" step="0.05" value="0.80"></div>
+        <div class="two">
+          <div class="field"><label>来源权重上限</label><input id="sourcecap" type="number" step="0.05" value="0.80"></div>
+          <div class="field"><label>公募/私募单域上限</label><input id="assetcap" type="number" step="0.05" value="0.85"></div>
+        </div>
+        <div class="field"><label>基金家族权重上限</label><input id="familycap" type="number" step="0.05" value="0.20"></div>
         <button class="btn blue" id="btn-optimize" style="width:100%">搜索最大化 CAGR 组合</button>
         <button class="btn" id="btn-walk-forward" style="width:100%;margin-top:8px">运行 Walk-Forward</button>
         <button class="btn" id="btn-download" style="width:100%;margin-top:8px">下载分析报告 JSON</button>
@@ -605,6 +746,8 @@ input[type=range]{width:100%;accent-color:var(--accent)}
             <div class="panel pad">
               <h1 style="font-size:16px;margin:0 0 8px">组合复权净值</h1>
               <svg class="chart" id="wealthChart" viewBox="0 0 800 230"></svg>
+              <div id="portfolioIntervals" style="margin-top:12px;overflow:auto"></div>
+              <div id="portfolioCalendarReturns" style="margin-top:12px;overflow:auto"></div>
             </div>
             <div class="panel pad">
               <h1 style="font-size:16px;margin:0 0 8px">风险贡献</h1>
@@ -710,9 +853,9 @@ input[type=range]{width:100%;accent-color:var(--accent)}
         <div style="overflow:auto">
           <table class="detail-table">
             <thead><tr>
-              <th>区间</th><th>区间收益</th><th>年化收益</th><th>年化波动</th>
-              <th>标准夏普</th><th>最大回撤</th><th>ES95损失</th><th>正收益期</th>
-              <th>观测数</th><th>起点</th><th>终点</th>
+              <th>区间</th><th class="num">区间收益</th><th class="num">年化收益</th><th class="num">年化波动</th>
+              <th class="num">标准夏普</th><th class="num">最大回撤</th><th class="num">ES95损失</th><th class="num">正收益期</th>
+              <th class="num">观测数</th><th>起点</th><th>终点</th>
             </tr></thead>
             <tbody id="detailIntervals"></tbody>
           </table>
@@ -741,7 +884,8 @@ const lossPct = x => x == null || Number.isNaN(+x) ? "—" : "-" + pct(+x);
 const num = (x,d=2) => x == null || Number.isNaN(+x) ? "—" : (+x).toFixed(d);
 const cls = x => +x > 0 ? "pos" : +x < 0 ? "neg" : "";
 const S = {meta:null, rows:[], page:1, size:30, total:0, selected:new Map(), analysis:null, solutions:null, detail:null,
-  screeningPresets:[], screeningGroups:null, screeningRun:null};
+  screeningPresets:[], screeningGroups:null, screeningRun:null, universeStats:null,
+  candidatePools:[], candidateRun:null, candidateItems:null, candidatePage:1, candidateSize:100};
 
 function toast(msg){
   const el=$("#toast"); el.textContent=msg; el.classList.add("on");
@@ -757,6 +901,7 @@ function switchPage(name){
   document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("on",x.dataset.page===name));
   document.querySelectorAll(".page").forEach(x=>x.classList.toggle("on",x.id==="page-"+name));
   if(name==="lab") renderWeights();
+  if(name==="candidate"&&!S.candidatePools.length) loadCandidatePools();
 }
 document.querySelectorAll(".tab").forEach(x=>x.onclick=()=>switchPage(x.dataset.page));
 document.querySelectorAll("[data-guide-jump],[data-open-guide]").forEach(btn=>btn.onclick=()=>{
@@ -774,7 +919,7 @@ $("#metricSearch").oninput=()=>{
 
 function filters(){
   const p=new URLSearchParams();
-  const pairs=[["q","#f-q"],["strategy","#f-strategy"],["source","#f-source"],
+  const pairs=[["universe","#f-universe"],["q","#f-q"],["strategy","#f-strategy"],["source","#f-source"],
     ["min_years","#f-years"],["min_obs","#f-obs"],["min_sharpe","#f-sharpe"],
     ["min_return","#f-return"],["min_vol","#f-minvol"],["max_vol","#f-maxvol"],
     ["max_dd","#f-maxdd"],["sort","#f-sort"],["grades","#f-quality"],
@@ -789,6 +934,8 @@ function filters(){
   return p;
 }
 async function loadProducts(){
+  const btn=$("#btn-query"),old=btn.innerHTML;
+  btn.disabled=true;btn.innerHTML='<span class="loading"></span> 筛选';
   try{
     const j=await api("/api/products?"+filters());
     S.rows=j.rows; S.total=j.total;
@@ -797,6 +944,18 @@ async function loadProducts(){
     $("#prev").disabled=j.page<=1; $("#next").disabled=j.page* j.size>=j.total;
     renderRows();
   }catch(e){toast(e.message)}
+  finally{btn.disabled=false;btn.innerHTML=old}
+}
+function refreshUniverseOptions(){
+  const universe=$("#f-universe").value;
+  const current=$("#f-strategy").value;
+  const rows=(S.universeStats?.strategies||[]).filter(x=>universe==="all"||x.asset_class===universe);
+  if(rows.length){
+    $("#f-strategy").innerHTML='<option value="">不限</option>'+rows.map(x=>
+      `<option value="${esc(x.strategy)}">${esc(x.strategy)} (${x.n})${x.asset_class==="public"?" · 公募":""}</option>`
+    ).join("");
+    if([...$("#f-strategy").options].some(x=>x.value===current))$("#f-strategy").value=current;
+  }
 }
 function renderRows(){
   const tb=$("#productRows");
@@ -804,14 +963,14 @@ function renderRows(){
   tb.innerHTML=S.rows.map(r=>{
     const selected=S.selected.has(r.canonical_id);
     return `<tr>
-      <td><input type="checkbox" data-id="${esc(r.canonical_id)}" ${selected?"checked":""}></td>
+      <td class="center"><input type="checkbox" data-id="${esc(r.canonical_id)}" ${selected?"checked":""}></td>
       <td class="name" title="点击查看历史净值和区间指标">
         <button class="product-link" data-detail="${esc(r.canonical_id)}">${esc(r.display_name)} ›</button>
-        <br><span class="muted small">${esc(r.company||"公司未知")}</span>
+        <br><span class="muted small">${r.asset_class==="public"?"公募":"私募"} · ${esc(r.company||"公司未知")}</span>
       </td>
       <td><span class="pill">${esc(r.strategy)}</span></td>
       <td>${esc(r.primary_source)}<br><span class="muted small">${r.source_count||1} 源</span></td>
-      <td>${num(r.years,1)} 年</td>
+      <td class="num">${num(r.years,1)} 年</td>
       <td class="num ${cls(r.annual_return)}">${pct(r.annual_return)}</td>
       <td class="num">${pct(r.annual_vol)}</td>
       <td class="num ${cls(r.sharpe)}"><b>${num(r.sharpe)}</b></td>
@@ -831,6 +990,160 @@ function renderRows(){
   });
   tb.querySelectorAll("[data-detail]").forEach(button=>button.onclick=()=>openProductDetail(button.dataset.detail));
 }
+
+function candidateParameters(){
+  return {
+    allowed_quality_grades:$("#cp-grades").value.split(",").filter(Boolean),
+    min_years:+$("#cp-years").value,
+    min_weekly_obs:+$("#cp-obs").value,
+    min_analysis_obs:+$("#cp-analysisobs").value,
+    vol_low_max:+$("#cp-vollow").value,
+    vol_mid_max:+$("#cp-volmid").value,
+    vol_high_max:+$("#cp-volhigh").value,
+    max_per_group_layer:+$("#cp-groupcap").value,
+    max_total_candidates:+$("#cp-total").value,
+    max_per_family:+$("#cp-family").value,
+    max_per_manager:+$("#cp-manager").value,
+    max_strategy_share:+$("#cp-strategyshare").value,
+    exclude_smoothing:$("#cp-smoothing").checked,
+    exclude_concentration:$("#cp-concentration").checked
+  };
+}
+async function loadCandidatePools(){
+  try{
+    const j=await api("/api/candidate-pools?limit=30");
+    S.candidatePools=j.runs||[];
+    $("#cp-run-select").innerHTML='<option value="">历史快照</option>'+S.candidatePools.map(r=>
+      `<option value="${r.run_id}">#${r.run_id} · ${esc(r.name)} · 入选 ${r.selected_count}</option>`
+    ).join("");
+    if(S.candidatePools.length){
+      const current=S.candidateRun?.run_id;
+      const target=S.candidatePools.some(r=>r.run_id===current)?current:S.candidatePools[0].run_id;
+      await loadCandidatePool(target);
+    }else{
+      renderCandidateEmpty();
+    }
+  }catch(e){toast(e.message)}
+}
+async function loadCandidatePool(runId){
+  try{
+    const run=await api("/api/candidate-pools/"+encodeURIComponent(runId));
+    S.candidateRun=run;S.candidatePage=1;
+    $("#cp-run-select").value=String(run.run_id);
+    renderCandidateRun(run);
+    await loadCandidatePoolItems(false);
+  }catch(e){toast(e.message)}
+}
+async function loadCandidatePoolItems(reset){
+  if(!S.candidateRun){renderCandidateEmpty();return}
+  if(reset)S.candidatePage=1;
+  const p=new URLSearchParams({
+    decision:$("#cp-decision").value,
+    asset_class:$("#cp-domain").value,
+    layer:$("#cp-layer").value,
+    q:$("#cp-query").value.trim(),
+    page:String(S.candidatePage),
+    size:String(S.candidateSize)
+  });
+  try{
+    const j=await api(`/api/candidate-pools/${S.candidateRun.run_id}/items?${p}`);
+    S.candidateItems=j;
+    renderCandidateRows(j);
+  }catch(e){toast(e.message)}
+}
+function renderCandidateEmpty(){
+  $("#cpTitle").textContent="尚未载入候选池";
+  $("#cpMeta").textContent="";
+  $("#cpSummary").innerHTML="";
+  $("#cpRows").innerHTML='<tr><td colspan="11" class="muted">暂无候选池</td></tr>';
+  $("#cpGroups").innerHTML='<tr><td colspan="8" class="muted">构建后显示分组阈值与样本数</td></tr>';
+  $("#cpNotice").textContent="先按左侧参数构建第一份候选池快照。";
+}
+function renderCandidateRun(run){
+  const s=run.summary||{};
+  $("#cpTitle").textContent=run.name;
+  $("#cpMeta").textContent=` · #${run.run_id} · 数据截止 ${run.data_cutoff||"—"} · 快照 ${String(run.data_fingerprint||"").slice(0,10)}`;
+  const domain=s.selected_by_domain||{},layers=s.selected_by_layer||{};
+  const cards=[
+    ["评估产品",Number(run.evaluated_count||0).toLocaleString(),""],
+    ["质量通过",Number(run.quality_passed_count||0).toLocaleString(),""],
+    ["Pareto 后",Number(run.pareto_passed_count||0).toLocaleString(),""],
+    ["最终入选",Number(run.selected_count||0).toLocaleString(),"pos"],
+    ["公募入选",Number(domain.public||0).toLocaleString(),""],
+    ["私募入选",Number(domain.private||0).toLocaleString(),""],
+    ["低 / 中 / 高波",`${layers.low||0} / ${layers.mid||0} / ${layers.high||0}`,""],
+    ["比较组",Number(s.group_count||0).toLocaleString(),""]
+  ];
+  $("#cpSummary").innerHTML=cards.map(([k,v,c])=>
+    `<div class="card"><div class="k">${k}</div><div class="v ${c}">${v}</div></div>`
+  ).join("");
+  const groups=(run.groups||[]).slice().sort((a,b)=>
+    String(a.comparable_group).localeCompare(String(b.comparable_group),"zh-CN")||
+    ["low","mid","high","out_of_range","unclassified"].indexOf(a.volatility_layer)-
+    ["low","mid","high","out_of_range","unclassified"].indexOf(b.volatility_layer)
+  );
+  $("#cpGroups").innerHTML=groups.length?groups.map(g=>`<tr>
+    <td>${esc(g.comparable_group)}</td><td>${esc((s.layer_labels||{})[g.volatility_layer]||g.volatility_layer)}</td>
+    <td class="num">${g.evaluated_count}</td><td class="num">${g.quality_passed_count}</td>
+    <td class="num">${g.pareto_passed_count}</td><td class="num"><b>${g.selected_count}</b></td>
+    <td class="num">${Number.isFinite(+g.threshold_low)?pct(g.threshold_low):"—"} – ${Number.isFinite(+g.threshold_high)?pct(g.threshold_high):"∞"}</td>
+    <td class="num">${pct(g.median_vol)}</td>
+  </tr>`).join(""):'<tr><td colspan="8" class="muted">本次未形成可比组</td></tr>';
+  const stages=Object.entries(s.rejected_by_stage||{}).map(([k,v])=>`${k}: ${v}`).join("；");
+  const reasons=Object.entries(s.rejected_by_reason||{}).slice(0,6).map(([k,v])=>`${k} (${v})`).join("；");
+  $("#cpNotice").textContent=`成员快照已冻结，可供等权子集搜索复现。淘汰阶段：${stages||"—"}。主要淘汰原因：${reasons||"—"}。`;
+}
+function renderCandidateRows(j){
+  const rows=j.rows||[];
+  $("#cp-page").textContent=`${j.page} / ${Math.max(1,Math.ceil(j.total/j.size))}`;
+  $("#cp-prev").disabled=j.page<=1;
+  $("#cp-next").disabled=j.page*j.size>=j.total;
+  if(!rows.length){
+    $("#cpRows").innerHTML='<tr><td colspan="11"><div class="empty">当前过滤条件下没有成员</div></td></tr>';
+    return;
+  }
+  $("#cpRows").innerHTML=rows.map(r=>{
+    const m=r.metrics||{};
+    const reason=(r.reasons||[]).join("；")||"—";
+    return `<tr>
+      <td class="name">${esc(m.display_name||r.global_id)}
+        <br><span class="muted small">${esc(r.company||"公司未知")}${r.manager?" · "+esc(r.manager):""} · ${esc(r.global_id)}</span>
+      </td>
+      <td><span class="pill ${r.decision==="selected"?"":"warn"}">${esc(r.decision_label)}</span></td>
+      <td>${r.asset_class==="public"?"公募":"私募"}<br><span class="muted small">${esc(r.strategy)}</span></td>
+      <td><span class="pill">${esc(r.layer_label)}</span><br><span class="muted small">${esc(r.comparable_group)}</span></td>
+      <td class="num ${cls(m.annual_return)}">${pct(m.annual_return)}</td>
+      <td class="num">${pct(m.annual_vol)}</td>
+      <td class="num ${cls(m.sharpe)}">${num(m.sharpe)}</td>
+      <td class="num ${cls(m.max_drawdown)}">${pct(m.max_drawdown)}</td>
+      <td class="num neg">${lossPct(m.es95_loss)}</td>
+      <td><span class="pill ${["C","D"].includes(m.data_quality_grade)?"warn":""}">${esc(m.data_quality_grade||"—")}</span></td>
+      <td class="wrap">${esc(reason)}</td>
+    </tr>`;
+  }).join("");
+}
+$("#btn-candidate-build").onclick=async()=>{
+  const btn=$("#btn-candidate-build"),old=btn.innerHTML;
+  btn.disabled=true;btn.innerHTML='<span class="loading"></span> 构建中';
+  try{
+    const run=await api("/api/candidate-pools/build",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({name:$("#cp-name").value.trim(),universe:$("#cp-universe").value,parameters:candidateParameters()})});
+    S.candidateRun=run;
+    await loadCandidatePools();
+    await loadCandidatePool(run.run_id);
+    toast(`候选池已保存：入选 ${run.selected_count} 只`);
+  }catch(e){toast(e.message)}
+  finally{btn.disabled=false;btn.innerHTML=old}
+};
+$("#btn-candidate-load").onclick=()=>{
+  const id=$("#cp-run-select").value;
+  if(!id){toast("请选择历史快照");return}
+  loadCandidatePool(+id);
+};
+$("#btn-candidate-filter").onclick=()=>loadCandidatePoolItems(true);
+$("#cp-query").onkeydown=e=>{if(e.key==="Enter")loadCandidatePoolItems(true)};
+$("#cp-prev").onclick=()=>{if(S.candidateRun&&S.candidatePage>1){S.candidatePage--;loadCandidatePoolItems(false)}};
+$("#cp-next").onclick=()=>{if(S.candidateRun&&S.candidateItems&&S.candidatePage*S.candidateItems.size<S.candidateItems.total){S.candidatePage++;loadCandidatePoolItems(false)}};
 
 async function openProductDetail(id){
   const modal=$("#productModal");
@@ -890,11 +1203,11 @@ function renderProductDetail(d){
   $("#detailIntervals").innerHTML=intervals.map(x=>{
     if(!x.available)return `<tr class="unavailable"><td>${esc(x.label)}</td><td colspan="10">${esc(x.reason||"不可用")}</td></tr>`;
     return `<tr>
-      <td><b>${esc(x.label)}</b></td><td class="${cls(x.period_return)}">${pct(x.period_return)}</td>
-      <td class="${cls(x.annual_return)}">${pct(x.annual_return)}</td><td>${pct(x.annual_vol)}</td>
-      <td class="${cls(x.sharpe)}">${num(x.sharpe)}</td><td class="neg">${pct(x.max_drawdown)}</td>
-      <td class="neg">${lossPct(x.es95_loss)}</td><td>${pct(x.positive_rate)}</td>
-      <td>${x.observations}</td><td>${esc(x.window_start)}</td><td>${esc(x.window_end)}</td>
+      <td><b>${esc(x.label)}</b></td><td class="num ${cls(x.period_return)}">${pct(x.period_return)}</td>
+      <td class="num ${cls(x.annual_return)}">${pct(x.annual_return)}</td><td class="num">${pct(x.annual_vol)}</td>
+      <td class="num ${cls(x.sharpe)}">${num(x.sharpe)}</td><td class="num neg">${pct(x.max_drawdown)}</td>
+      <td class="num neg">${lossPct(x.es95_loss)}</td><td class="num">${pct(x.positive_rate)}</td>
+      <td class="num">${x.observations}</td><td>${esc(x.window_start)}</td><td>${esc(x.window_end)}</td>
     </tr>`;
   }).join("");
   const warnings=[...(s.warnings||[]),...(s.data_quality_reasons||[]),...(d.drawdown?.is_unrecovered===1?["最大回撤尚未恢复"]:[])];
@@ -919,7 +1232,7 @@ function renderReturnDistribution(d){
 function renderCalendarReturns(d){
   const data=d.calendar_returns||{},years=data.years||[];
   if(!years.length){$("#calendarReturnsTable").innerHTML='<div class="empty">历史净值不足，无法计算年度收益</div>';return}
-  const head=`<thead><tr><th>年度</th><th>年度收益</th>${Array.from({length:12},(_,i)=>`<th>${i+1}月</th>`).join("")}</tr></thead>`;
+  const head=`<thead><tr><th>年度</th><th class="num">年度收益</th>${Array.from({length:12},(_,i)=>`<th class="num">${i+1}月</th>`).join("")}</tr></thead>`;
   const rows=years.map(y=>`<tr><td><b>${esc(y.label)}</b>${y.partial?' <span class="muted small">(未完整)</span>':""}</td>
     <td class="num ${cls(y.annual_return)}"><b>${pct(y.annual_return)}</b></td>
     ${(y.months||[]).map(m=>`<td class="num ${cls(m.return)}" title="${m.partial?"部分月份":""}">${m.available?pct(m.return):"—"}${m.partial?"*":""}</td>`).join("")}
@@ -970,24 +1283,30 @@ function renderSelected(){
   });
 }
 function resetFilters(){
-  $("#f-q").value="";$("#f-strategy").value="";$("#f-source").value="";
+  $("#f-universe").value="all";$("#f-q").value="";$("#f-strategy").value="";$("#f-source").value="";
   $("#f-years").value="3";$("#f-obs").value="156";$("#f-sharpe").value="0.8";
   $("#f-return").value="0";$("#f-minvol").value="0.05";$("#f-maxvol").value="0.20";
   $("#f-maxdd").value="-0.20";$("#f-sort").value="sharpe";$("#f-smooth").checked=true;
   $("#f-quality").value="A,B";$("#f-analysisobs").value="12";$("#f-concentration").checked=true;
   $("#f-minskew").value="";$("#f-maxskew").value="";$("#f-minkurt").value="";$("#f-maxkurt").value="";
   $("#f-negskew").checked=false;$("#f-fattail").checked=false;
+  refreshUniverseOptions();
   S.page=1;loadProducts();
 }
 $("#btn-query").onclick=()=>{S.page=1;loadProducts()};
 $("#btn-reset").onclick=resetFilters;
+$("#f-universe").onchange=()=>{
+  refreshUniverseOptions();
+  if(["public","all"].includes($("#f-universe").value))$("#f-source").value="";
+  S.page=1;loadProducts();
+};
 $("#f-q").addEventListener("keydown",e=>{if(e.key==="Enter"){S.page=1;loadProducts()}});
 $("#prev").onclick=()=>{if(S.page>1){S.page--;loadProducts()}};
 $("#next").onclick=()=>{S.page++;loadProducts()};
 $("#f-sort").onchange=()=>loadProducts();
 $("#btn-suggest").onclick=async()=>{
   try{
-    const j=await api("/api/suggestions");S.selected.clear();
+    const j=await api("/api/suggestions?universe="+encodeURIComponent($("#f-universe").value));S.selected.clear();
     j.rows.slice(0,12).forEach(r=>S.selected.set(r.canonical_id,r));
     renderSelected();renderRows();
     toast("已选入各策略的分散候选");switchPage("lab");
@@ -996,10 +1315,13 @@ $("#btn-suggest").onclick=async()=>{
 
 function renderOverview(){
   const m=S.meta;
+  const u=S.universeStats?.classes||{};
+  const privateCount=Number(u.private?.catalog||0),publicCount=Number(u.public?.catalog||0);
+  const allCount=privateCount+publicCount;
   $("#asof").innerHTML=`数据截止 <b>${esc(m.date_range.last)}</b><br>${m.sources.length} 个来源`;
   const cards=[
-    ["产品主库",m.universe.toLocaleString(),`${m.source_products.toLocaleString()} 个来源产品`],
-    ["有效指标",m.metrics.toLocaleString(),`${m.long_history.toLocaleString()} 只有 3 年以上`],
+    ["统一产品库",allCount?allCount.toLocaleString():m.universe.toLocaleString(),allCount?`私募 ${privateCount.toLocaleString()} · 公募 ${publicCount.toLocaleString()}`:`${m.source_products.toLocaleString()} 个来源产品`],
+    ["有效指标",allCount?Number((u.private?.metrics||0)+(u.public?.metrics||0)).toLocaleString():m.metrics.toLocaleString(),`${m.long_history.toLocaleString()} 只私募有 3 年以上`],
     ["净值点",m.nav_points.toLocaleString(),"统一复权净值"],
     ["跨源合并",m.cross_source_products.toLocaleString(),"备案号 / 名称匹配"],
     ["平滑风险",m.smoothing_products.toLocaleString(),"自相关、零收益、低频"],
@@ -1016,7 +1338,7 @@ function renderOverview(){
     <div style="text-align:right"><b>${Number(x.series_products).toLocaleString()}</b><br><span class="muted small">可分析序列 / ${Number(x.products).toLocaleString()} 产品</span></div>
   </div>`).join("");
   $("#f-strategy").innerHTML='<option value="">不限</option>'+m.strategies.map(x=>`<option value="${esc(x.strategy)}">${esc(x.strategy)} (${x.n})</option>`).join("");
-  $("#f-source").innerHTML='<option value="">不限</option>'+m.sources.map(x=>`<option value="${esc(x.source)}">${esc(x.source)}</option>`).join("");
+  $("#f-source").innerHTML='<option value="">不限</option><option value="public_fund">公募库</option>'+m.sources.map(x=>`<option value="${esc(x.source)}">${esc(x.source)}</option>`).join("");
 }
 
 function screeningPreset(){
@@ -1110,7 +1432,7 @@ function renderScreeningRun(){
       <td class="num neg">${lossPct(m.es95_loss)}</td><td class="num ${cls(m.skew)}">${num(m.skew)}</td>
       <td class="num ${m.excess_kurtosis>=5?"neg":""}">${num(m.excess_kurtosis)}</td><td>${esc(m.data_quality_grade||"—")}</td>
       <td class="num">${x.rank??"—"}</td>
-      <td class="muted small">${esc((x.failure_reasons||[]).join("；")||"—")}</td>
+      <td class="muted small wrap">${esc((x.failure_reasons||[]).join("；")||"—")}</td>
       <td>${x.status==="passed"?`<button class="btn small" data-screen-add="${esc(x.canonical_id)}">加入组合</button>`:""}</td>
     </tr>`;
   }).join("")||'<tr><td colspan="14"><div class="empty">当前状态没有产品</div></td></tr>';
@@ -1189,7 +1511,7 @@ async function renderGroupComparison(){
         <td class="num neg">${lossPct(m.es95_loss)}</td><td class="num neg">${lossPct(m.es99_loss)}</td>
         <td class="num">${pct(x.independent_market_stress_mean_week)}</td></tr>`;
     }).join("");
-    $("#groupComparison").innerHTML=`<table><thead><tr><th>组合</th><th>CAGR</th><th>波动</th><th>Sharpe</th><th>MDD</th><th>ES95</th><th>ES99</th><th>压力周均收益</th></tr></thead><tbody>${rows}</tbody></table>`;
+    $("#groupComparison").innerHTML=`<table><thead><tr><th>组合</th><th class="num">CAGR</th><th class="num">波动</th><th class="num">Sharpe</th><th class="num">MDD</th><th class="num">ES95</th><th class="num">ES99</th><th class="num">压力周均收益</th></tr></thead><tbody>${rows}</tbody></table>`;
     const c=j.marginal_geometric_compensation||{};
     $("#groupComparisonNotice").textContent=`${j.warning} 边际几何收益补偿：中/低 ${num(c.mid_vs_low,2)}，高/低 ${num(c.high_vs_low,2)}，高/中 ${num(c.high_vs_mid,2)}`;
   }catch(e){toast(e.message)}finally{btn.disabled=false}
@@ -1209,7 +1531,7 @@ function renderGroupAnalysis(){
     <td class="num ${cls(x.risk_contribution)}">${num(x.risk_contribution,3)}</td>
     <td class="num ${cls(x.arithmetic_return_contribution)}">${pct(x.arithmetic_return_contribution)}</td>
     <td class="num">${x.product_count}</td></tr>`).join("");
-  $("#groupAnalysis").innerHTML=`<table><thead><tr><th>分组</th><th>资金权重</th><th>风险贡献</th><th>算术收益贡献</th><th>产品数</th></tr></thead><tbody>${rows}</tbody></table>`;
+  $("#groupAnalysis").innerHTML=`<table><thead><tr><th>分组</th><th class="num">资金权重</th><th class="num">风险贡献</th><th class="num">算术收益贡献</th><th class="num">产品数</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
 function renderWeights(){
@@ -1282,6 +1604,7 @@ function renderAnalysis(){
   ];
   $("#portfolioMetrics").innerHTML=cards.map(([k,v,c])=>`<div class="metric"><div class="k">${k}</div><div class="v ${c}">${v}</div></div>`).join("");
   renderWealthChart(a.curve);
+  renderPortfolioReturns(a);
   const contrib=Object.entries(a.risk_contributions).sort((x,y)=>y[1]-x[1]);
   $("#riskContrib").innerHTML=contrib.map(([id,v])=>{
     const p=a.products[id]||{};return `<div class="strategybar"><span title="${esc(p.display_name||id)}">${esc(p.display_name||id)}</span><div class="bar"><i style="width:${Math.max(0,v*100)}%"></i></div><b>${pct(v)}</b></div>`
@@ -1332,7 +1655,7 @@ function renderMarketExposure(){
       <td class="num ${cls(avg(pairs.map(x=>x.delta_52w)))}">${num(avg(pairs.map(x=>x.delta_52w)),2)}</td>
       <td class="num">${Math.max(0,...pairs.map(x=>+x.stress_observations||0))}</td></tr>`;
   }).join("");
-  $("#marketExposure").innerHTML=`<table><thead><tr><th>独立指数</th><th>市场角色</th><th>收益口径</th><th>平均全样本相关</th><th>平均压力相关</th><th>近52周变化</th><th>压力配对观测</th></tr></thead><tbody>${rows}</tbody></table>`;
+  $("#marketExposure").innerHTML=`<table><thead><tr><th>独立指数</th><th>市场角色</th><th>收益口径</th><th class="num">平均全样本相关</th><th class="num">平均压力相关</th><th class="num">近52周变化</th><th class="num">压力配对观测</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 function renderCorrelationChanges(){
   const a=S.analysis,items=a.correlation_diagnostics?.top_changes||[];
@@ -1347,7 +1670,7 @@ function renderCorrelationChanges(){
     <td>${esc(x.jump_date||"—")}</td>
     <td>${x.change_flag?'<span class="pill warn">需关注</span>':'<span class="pill">正常</span>'}</td>
   </tr>`).join("");
-  $("#corrChanges").innerHTML=`<table><thead><tr><th>产品对</th><th>近52周相关</th><th>较前52周变化</th><th>压力-正常</th><th>最大26周突变</th><th>突变日期</th><th>状态</th></tr></thead><tbody>${rows}</tbody></table>`;
+  $("#corrChanges").innerHTML=`<table><thead><tr><th>产品对</th><th class="num">近52周相关</th><th class="num">较前52周变化</th><th class="num">压力-正常</th><th class="num">最大26周突变</th><th>突变日期</th><th>状态</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 function renderWealthChart(curve){
   const svg=$("#wealthChart"),W=800,H=230,pad={l:44,r:12,t:12,b:28};
@@ -1363,6 +1686,23 @@ function renderWealthChart(curve){
     <text x="${pad.l}" y="${H-5}">${esc(curve[0].date)}</text>
     <text x="${W-pad.r-68}" y="${H-5}">${esc(curve[curve.length-1].date)}</text>`;
 }
+function renderPortfolioReturns(a){
+  const intervals=a.intervals||[];
+  const intervalRows=intervals.map(x=>{
+    if(!x.available)return `<tr class="unavailable"><td>${esc(x.label)}</td><td colspan="7">${esc(x.reason||"不可用")}</td></tr>`;
+    return `<tr><td><b>${esc(x.label)}</b></td><td class="num ${cls(x.period_return)}">${pct(x.period_return)}</td>
+      <td class="num ${cls(x.annual_return)}">${pct(x.annual_return)}</td><td class="num">${pct(x.annual_vol)}</td>
+      <td class="num ${cls(x.sharpe)}">${num(x.sharpe)}</td><td class="num neg">${pct(x.max_drawdown)}</td>
+      <td class="num neg">${lossPct(x.es95_loss)}</td><td class="num">${x.observations}</td></tr>`;
+  }).join("");
+  $("#portfolioIntervals").innerHTML=`<h3 style="margin:10px 0 6px">区间收益</h3>
+    <table class="detail-table"><thead><tr><th>区间</th><th class="num">区间收益</th><th class="num">年化收益</th><th class="num">波动</th><th class="num">Sharpe</th><th class="num">MDD</th><th class="num">ES95</th><th class="num">观测</th></tr></thead><tbody>${intervalRows||'<tr><td colspan="8">暂无数据</td></tr>'}</tbody></table>`;
+  const years=a.calendar_returns?.years||[];
+  const annualRows=years.map(y=>`<tr><td><b>${esc(y.label)}</b></td><td class="num ${cls(y.annual_return)}">${pct(y.annual_return)}</td>
+    <td>${y.partial?'<span class="pill warn">未完整年度</span>':'<span class="pill">完整年度</span>'}</td></tr>`).join("");
+  $("#portfolioCalendarReturns").innerHTML=`<h3 style="margin:10px 0 6px">年度收益</h3>
+    <table class="detail-table"><thead><tr><th>年度</th><th class="num">年度收益</th><th>状态</th></tr></thead><tbody>${annualRows||'<tr><td colspan="3">暂无数据</td></tr>'}</tbody></table>`;
+}
 async function optimizeCombo(){
   if(S.selected.size<2){toast("至少选择 2 只产品");return}
   const btn=$("#btn-optimize");btn.disabled=true;const old=btn.innerHTML;btn.innerHTML='<span class="loading"></span> 搜索';
@@ -1374,6 +1714,8 @@ async function optimizeCombo(){
         max_strategy_weight:+$("#strategycap").value||.65,
         max_manager_weight:+$("#managercap").value||.45,
         max_source_weight:+$("#sourcecap").value||.8,
+        max_asset_class_weight:+$("#assetcap").value||.85,
+        max_family_weight:+$("#familycap").value||.2,
         mdd_limit:+$("#mddlimit").value||.2,
         es95_limit:+$("#es95limit").value||.08,es99_limit:+$("#es99limit").value||.15,
         objective:$("#optObjective").value,samples:12000})});
@@ -1417,14 +1759,14 @@ async function runWalkForward(){
         step_weeks:26,embargo_weeks:2,samples:4000})});
     const folds=(r.folds||[]).map(f=>{
       const m=f.test_metrics||{};
-      return `<tr><td>${f.fold}</td><td>${esc(f.train_start)} → ${esc(f.train_end)}</td>
+      return `<tr><td class="num">${f.fold}</td><td>${esc(f.train_start)} → ${esc(f.train_end)}</td>
         <td>${esc(f.test_start)} → ${esc(f.test_end)}</td><td class="num">${pct(m.annual_return)}</td>
         <td class="num">${pct(m.annual_vol)}</td><td class="num neg">${pct(m.max_drawdown)}</td>
         <td>${m.constraints_passed?'<span class="pill">通过</span>':'<span class="pill warn">突破</span>'}</td>
         <td class="num">${pct(f.turnover)}</td></tr>`;
     }).join("");
     $("#walkForwardResult").innerHTML=`<div class="notice">结论：${esc(r.verdict_text)} · Fold ${r.folds_complete}/${r.folds_total} · 约束通过率 ${pct(r.constraint_pass_rate)} · 平均换手 ${pct(r.average_weight_turnover)}</div>
-      <table><thead><tr><th>Fold</th><th>训练期</th><th>测试期</th><th>样本外 CAGR</th><th>波动</th><th>MDD</th><th>约束</th><th>换手</th></tr></thead><tbody>${folds}</tbody></table>`;
+      <table><thead><tr><th class="num">Fold</th><th>训练期</th><th>测试期</th><th class="num">样本外 CAGR</th><th class="num">波动</th><th class="num">MDD</th><th>约束</th><th class="num">换手</th></tr></thead><tbody>${folds}</tbody></table>`;
     toast(`Walk-Forward 完成：${r.verdict}`);
   }catch(e){toast(e.message);$("#walkForwardResult").innerHTML=`<div class="notice">${esc(e.message)}</div>`}
   finally{btn.disabled=false;btn.innerHTML=old}
@@ -1450,13 +1792,17 @@ $("#btn-download-csv").onclick=()=>{
 };
 async function boot(){
   try{
-    S.meta=await api("/api/meta");renderOverview();
+    S.meta=await api("/api/meta");
+    try{S.universeStats=await api("/api/v3/universe")}catch(_){S.universeStats=null}
+    renderOverview();
+    refreshUniverseOptions();
     await loadProducts();
     const s=await api("/api/suggestions");
     s.rows.slice(0,10).forEach(r=>S.selected.set(r.canonical_id,r));
     renderSelected();renderWeights();
     await loadScreeningPresets();
     await loadScreeningGroups();
+    await loadCandidatePools();
   }catch(e){toast(e.message)}
 }
 boot();
