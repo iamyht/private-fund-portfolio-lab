@@ -34,13 +34,13 @@ set "DB=%ROOT%\data\portfolio_system\private_fund_analysis.db"
 
 echo Checking local service...
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
-  "$ProgressPreference='SilentlyContinue'; try { $r=Invoke-RestMethod -TimeoutSec 2 -Uri '%URL%/api/health'; if ($r.app_version -eq '1.3.0') { exit 0 }; exit 2 } catch {}; exit 1"
+  "$ProgressPreference='SilentlyContinue'; try { $r=Invoke-RestMethod -TimeoutSec 2 -Uri '%URL%/api/health'; if ($r.app_version -eq '1.4.1') { exit 0 }; exit 2 } catch {}; exit 1"
 if errorlevel 2 goto stop_stale_service
 if not errorlevel 1 goto open_browser
 goto check_database
 
 :stop_stale_service
-echo Old local service detected. Restarting with V1.3...
+echo Old local service detected. Restarting with V1.4...
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$connections=Get-NetTCPConnection -LocalPort 8766 -State Listen -ErrorAction SilentlyContinue; $connections | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }"
 timeout /t 1 /nobreak >nul

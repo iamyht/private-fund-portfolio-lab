@@ -6,7 +6,7 @@ import sqlite3
 from datetime import datetime, timezone
 
 
-CURRENT_SCHEMA_VERSION = 8
+CURRENT_SCHEMA_VERSION = 12
 
 
 EXTRA_PRODUCT_METRIC_COLUMNS = {
@@ -484,6 +484,218 @@ def ensure_schema(conn: sqlite3.Connection) -> int:
           ON candidate_pool_items(run_id, decision, volatility_layer);
         CREATE INDEX IF NOT EXISTS idx_candidate_pool_items_strategy
           ON candidate_pool_items(run_id, strategy);
+
+        CREATE TABLE IF NOT EXISTS equal_weight_searches(
+          search_id INTEGER PRIMARY KEY AUTOINCREMENT,
+          pool_run_id INTEGER NOT NULL,
+          status TEXT NOT NULL,
+          search_method TEXT NOT NULL,
+          parameters_json TEXT NOT NULL,
+          evaluated_count INTEGER NOT NULL,
+          feasible_count INTEGER NOT NULL,
+          result_count INTEGER NOT NULL,
+          result_json TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_equal_weight_searches_pool
+          ON equal_weight_searches(pool_run_id,created_at DESC);
+
+        CREATE TABLE IF NOT EXISTS equal_weight_solutions(
+          search_id INTEGER NOT NULL,
+          rank INTEGER NOT NULL,
+          product_ids_json TEXT NOT NULL,
+          weights_json TEXT NOT NULL,
+          metrics_json TEXT NOT NULL,
+          margins_json TEXT NOT NULL,
+          feasible INTEGER NOT NULL,
+          violations_json TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          PRIMARY KEY(search_id,rank)
+        );
+        """
+    )
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS etf_catalog(
+          global_id TEXT PRIMARY KEY,
+          fund_code TEXT NOT NULL UNIQUE,
+          exchange_code TEXT,
+          exchange TEXT,
+          display_name TEXT NOT NULL,
+          full_name TEXT,
+          company TEXT,
+          fund_family TEXT NOT NULL,
+          setup_date TEXT,
+          list_date TEXT,
+          fund_status TEXT,
+          is_etf INTEGER NOT NULL,
+          is_etf_connect INTEGER NOT NULL,
+          is_lof INTEGER NOT NULL,
+          underlying_asset TEXT,
+          strategy_l1 TEXT,
+          strategy_l2 TEXT,
+          tracking_index_name TEXT,
+          tracking_index_id TEXT,
+          link_code TEXT,
+          management_fee REAL,
+          custody_fee REAL,
+          current_scale_yi REAL,
+          current_shares_yi REAL,
+          latest_nav_date TEXT,
+          nav_count INTEGER,
+          first_date TEXT,
+          last_date TEXT,
+          recognition_reason TEXT,
+          quality_reasons_json TEXT NOT NULL,
+          eligible_for_etf_portfolio INTEGER NOT NULL,
+          source_key TEXT NOT NULL,
+          metadata_json TEXT,
+          updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_etf_catalog_tracking
+          ON etf_catalog(tracking_index_id);
+        CREATE INDEX IF NOT EXISTS idx_etf_catalog_asset
+          ON etf_catalog(underlying_asset,strategy_l2);
+        CREATE INDEX IF NOT EXISTS idx_etf_catalog_eligible
+          ON etf_catalog(eligible_for_etf_portfolio);
+
+        CREATE TABLE IF NOT EXISTS etf_price_daily(
+          global_id TEXT NOT NULL,
+          trade_date TEXT NOT NULL,
+          nav REAL,
+          acc_nav REAL,
+          adj_nav REAL,
+          return_value REAL,
+          volume REAL,
+          amount REAL,
+          price_basis TEXT NOT NULL,
+          quality TEXT,
+          source TEXT,
+          observed_at TEXT NOT NULL,
+          PRIMARY KEY(global_id,trade_date)
+        );
+        CREATE INDEX IF NOT EXISTS idx_etf_price_date
+          ON etf_price_daily(trade_date);
+
+        CREATE TABLE IF NOT EXISTS etf_liquidity_snapshot(
+          global_id TEXT NOT NULL,
+          as_of_date TEXT NOT NULL,
+          aum_yi REAL,
+          shares_yi REAL,
+          latest_amount_wan REAL,
+          premium_discount_pct REAL,
+          subscription_status TEXT,
+          redemption_status TEXT,
+          lookahead_safe INTEGER NOT NULL,
+          source TEXT,
+          fetched_at TEXT NOT NULL,
+          PRIMARY KEY(global_id,as_of_date)
+        );
+
+        CREATE TABLE IF NOT EXISTS etf_import_runs(
+          run_id INTEGER PRIMARY KEY AUTOINCREMENT,
+          source_db TEXT NOT NULL,
+          status TEXT NOT NULL,
+          catalog_rows INTEGER NOT NULL,
+          price_rows INTEGER NOT NULL,
+          liquidity_rows INTEGER NOT NULL,
+          started_at TEXT NOT NULL,
+          finished_at TEXT,
+          message TEXT
+        );
+
+        CREATE TABLE IF NOT EXISTS etf_metric_snapshot(
+          global_id TEXT PRIMARY KEY,
+          metric_version TEXT NOT NULL,
+          start_date TEXT,
+          end_date TEXT,
+          observations INTEGER,
+          annual_return REAL,
+          annual_vol REAL,
+          sharpe REAL,
+          max_drawdown REAL,
+          es95_loss REAL,
+          es99_loss REAL,
+          data_quality_grade TEXT,
+          metrics_json TEXT NOT NULL,
+          computed_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_etf_metrics_sharpe
+          ON etf_metric_snapshot(sharpe);
+        CREATE INDEX IF NOT EXISTS idx_etf_metrics_quality
+          ON etf_metric_snapshot(data_quality_grade);
+
+        CREATE TABLE IF NOT EXISTS etf_candidate_pool_runs(
+          run_id INTEGER PRIMARY KEY AUTOINCREMENT,
+          name TEXT NOT NULL,
+          status TEXT NOT NULL,
+          parameters_json TEXT NOT NULL,
+          metric_version TEXT,
+          data_cutoff TEXT,
+          evaluated_count INTEGER NOT NULL,
+          quality_passed_count INTEGER NOT NULL,
+          deduplicated_count INTEGER NOT NULL,
+          selected_count INTEGER NOT NULL,
+          summary_json TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS etf_candidate_pool_items(
+          run_id INTEGER NOT NULL,
+          global_id TEXT NOT NULL,
+          decision TEXT NOT NULL,
+          decision_stage TEXT NOT NULL,
+          underlying_asset TEXT,
+          volatility_layer TEXT,
+          tracking_index_id TEXT,
+          issuer TEXT,
+          fund_family TEXT,
+          reasons_json TEXT NOT NULL,
+          metrics_json TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          PRIMARY KEY(run_id,global_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_etf_pool_selected
+          ON etf_candidate_pool_items(run_id,decision,volatility_layer);
+
+        CREATE TABLE IF NOT EXISTS etf_equal_weight_searches(
+          search_id INTEGER PRIMARY KEY AUTOINCREMENT,
+          pool_run_id INTEGER NOT NULL,
+          status TEXT NOT NULL,
+          method TEXT NOT NULL,
+          parameters_json TEXT NOT NULL,
+          evaluated_count INTEGER NOT NULL,
+          feasible_count INTEGER NOT NULL,
+          result_json TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS etf_walk_forward_runs(
+          run_id INTEGER PRIMARY KEY AUTOINCREMENT,
+          pool_run_id INTEGER,
+          status TEXT NOT NULL,
+          parameters_json TEXT NOT NULL,
+          result_json TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS etf_portfolio_runs(
+          run_id INTEGER PRIMARY KEY AUTOINCREMENT,
+          pool_run_id INTEGER NOT NULL,
+          weighting_mode TEXT NOT NULL,
+          parameters_json TEXT NOT NULL,
+          result_json TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS etf_rotation_runs(
+          run_id INTEGER PRIMARY KEY AUTOINCREMENT,
+          pool_run_id INTEGER NOT NULL,
+          status TEXT NOT NULL,
+          parameters_json TEXT NOT NULL,
+          result_json TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
         """
     )
     already = conn.execute(
@@ -575,6 +787,57 @@ def ensure_schema(conn: sqlite3.Connection) -> int:
                 "Added candidate-pool runs, group thresholds and auditable members",
                 _now(),
             ),
+        )
+    already = conn.execute(
+        "SELECT 1 FROM schema_version WHERE version=9"
+    ).fetchone()
+    if not already:
+        conn.execute(
+            "INSERT INTO schema_version VALUES(9,?,?)",
+            (_now(), "V1.3 equal-weight subset feasibility search"),
+        )
+        conn.execute(
+            "INSERT INTO migration_log(version,status,details,logged_at) VALUES(9,'success',?,?)",
+            (
+                "Added persisted equal-weight subset searches and solutions",
+                _now(),
+            ),
+        )
+    already = conn.execute(
+        "SELECT 1 FROM schema_version WHERE version=10"
+    ).fetchone()
+    if not already:
+        conn.execute(
+            "INSERT INTO schema_version VALUES(10,?,?)",
+            (_now(), "V1.4 ETF data foundation"),
+        )
+        conn.execute(
+            "INSERT INTO migration_log(version,status,details,logged_at) VALUES(10,'success',?,?)",
+            ("Added ETF catalog, price history, liquidity snapshots and import audit", _now()),
+        )
+    already = conn.execute(
+        "SELECT 1 FROM schema_version WHERE version=11"
+    ).fetchone()
+    if not already:
+        conn.execute(
+            "INSERT INTO schema_version VALUES(11,?,?)",
+            (_now(), "V1.4 ETF screening and equal-weight search"),
+        )
+        conn.execute(
+            "INSERT INTO migration_log(version,status,details,logged_at) VALUES(11,'success',?,?)",
+            ("Added ETF metrics, candidate pools, equal-weight searches and walk-forward audit", _now()),
+        )
+    already = conn.execute(
+        "SELECT 1 FROM schema_version WHERE version=12"
+    ).fetchone()
+    if not already:
+        conn.execute(
+            "INSERT INTO schema_version VALUES(12,?,?)",
+            (_now(), "V1.4 ETF risk budget and rotation"),
+        )
+        conn.execute(
+            "INSERT INTO migration_log(version,status,details,logged_at) VALUES(12,'success',?,?)",
+            ("Added ETF risk-budget portfolios and rotation audit", _now()),
         )
     conn.execute(f"PRAGMA user_version={CURRENT_SCHEMA_VERSION}")
     conn.commit()

@@ -39,7 +39,20 @@ from .candidate_pool import (
     list_candidate_pool_runs,
     query_candidate_pool_items,
 )
+from .equal_weight_search import (
+    get_equal_weight_search,
+    list_equal_weight_searches,
+    search_equal_weight_subsets,
+)
 from .market_data_engine import market_summary
+from .etf_portfolio import (
+    analyze_etf_portfolio,
+    backtest_etf_rotation,
+    build_etf_candidate_pool,
+    etf_portfolio_summary,
+    search_etf_equal_weights,
+    walk_forward_etf,
+)
 from .screening_engine import (
     compare_group_portfolios,
     delete_custom_preset,
@@ -63,7 +76,7 @@ from .unified_universe import (
 
 ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "static"
-APP_VERSION = "1.3.0"
+APP_VERSION = "1.4.1"
 
 
 def rows_json(rows: list[sqlite3.Row]) -> list[dict]:
@@ -628,6 +641,26 @@ class Handler(BaseHTTPRequestHandler):
             limit = int((query.get("limit") or ["20"])[0])
             self.send_json(list_candidate_pool_runs(limit))
             return
+        if parsed.path == "/api/equal-weight-searches":
+            query = parse_qs(parsed.query)
+            raw_pool = (query.get("pool_run_id") or [""])[0]
+            pool_run_id = int(raw_pool) if raw_pool else None
+            self.send_json(
+                list_equal_weight_searches(
+                    pool_run_id=pool_run_id,
+                    limit=int((query.get("limit") or ["20"])[0]),
+                )
+            )
+            return
+        if parsed.path.startswith("/api/equal-weight-searches/"):
+            try:
+                search_id = int(parsed.path.rsplit("/", 1)[-1])
+                self.send_json(get_equal_weight_search(search_id))
+            except KeyError:
+                self.send_json({"error": "等权搜索结果不存在"}, 404)
+            except ValueError:
+                self.send_json({"error": "无效搜索编号"}, 400)
+            return
         if parsed.path.startswith("/api/candidate-pools/"):
             parts = parsed.path.strip("/").split("/")
             try:
@@ -790,6 +823,91 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path == "/api/v2/market/series":
             self.send_json(market_summary())
             return
+        if parsed.path == "/api/etf/summary":
+            self.send_json(etf_portfolio_summary())
+            return
+        if parsed.path == "/api/etf/catalog":
+            query = parse_qs(parsed.query)
+            q = (query.get("q") or [""])[0].strip()
+            asset = (query.get("asset") or [""])[0].strip()
+            page = max(1, int(clean_float((query.get("page") or ["1"])[0], 1) or 1))
+            size = min(200, max(10, int(clean_float((query.get("size") or ["50"])[0], 50) or 50)))
+            clauses = ["is_etf=1"]
+            values: list[object] = []
+            if q:
+                clauses.append("(display_name LIKE ? OR full_name LIKE ? OR tracking_index_name LIKE ?)")
+                values.extend([f"%{q}%"] * 3)
+            if asset:
+                clauses.append("underlying_asset=?")
+                values.append(asset)
+            where = " AND ".join(clauses)
+            conn = connect()
+            total = conn.execute(f"SELECT COUNT(*) FROM etf_catalog WHERE {where}", values).fetchone()[0]
+            rows = conn.execute(
+                f"""
+                SELECT c.*,m.annual_return,m.annual_vol,m.sharpe,m.max_drawdown,
+                       m.es95_loss,m.es99_loss,m.data_quality_grade
+                FROM etf_catalog c
+                LEFT JOIN etf_metric_snapshot m ON m.global_id=c.global_id
+                WHERE {where}
+                ORDER BY m.sharpe IS NULL,m.sharpe DESC,c.global_id
+                LIMIT ? OFFSET ?
+                """,
+                values + [size, (page - 1) * size],
+            ).fetchall()
+            conn.close()
+            self.send_json({"total": total, "page": page, "size": size, "rows": rows_json(rows)})
+            return
+        if parsed.path == "/api/etf/pools":
+            conn = connect()
+            rows = conn.execute(
+                """
+                SELECT run_id,name,status,selected_count,quality_passed_count,
+                       deduplicated_count,data_cutoff,created_at
+                FROM etf_candidate_pool_runs ORDER BY run_id DESC LIMIT 50
+                """
+            ).fetchall()
+            conn.close()
+            self.send_json({"pools": rows_json(rows)})
+            return
+        if parsed.path.startswith("/api/etf/pools/"):
+            parts = parsed.path.strip("/").split("/")
+            if len(parts) == 4:
+                conn = connect()
+                pool = conn.execute("SELECT * FROM etf_candidate_pool_runs WHERE run_id=?", (int(parts[3]),)).fetchone()
+                if pool is None:
+                    conn.close()
+                    self.send_json({"error": "ETF候选池不存在"}, 404)
+                    return
+                items = conn.execute(
+                    """
+                    SELECT i.*,c.fund_code,c.display_name,c.tracking_index_name,
+                           c.company,c.management_fee,c.custody_fee
+                    FROM etf_candidate_pool_items i
+                    JOIN etf_catalog c ON c.global_id=i.global_id
+                    WHERE i.run_id=? ORDER BY i.decision,i.global_id
+                    """,
+                    (int(parts[3]),),
+                ).fetchall()
+                conn.close()
+                payload = dict(pool)
+                payload["parameters"] = json.loads(payload.pop("parameters_json"))
+                payload["summary"] = json.loads(payload.pop("summary_json"))
+                payload["items"] = rows_json(items)
+                self.send_json(payload)
+                return
+        if parsed.path == "/api/etf/searches":
+            conn = connect()
+            rows = conn.execute(
+                """
+                SELECT search_id,pool_run_id,status,method,evaluated_count,
+                       feasible_count,created_at
+                FROM etf_equal_weight_searches ORDER BY search_id DESC LIMIT 50
+                """
+            ).fetchall()
+            conn.close()
+            self.send_json({"searches": rows_json(rows)})
+            return
         if parsed.path == "/api/v2/market/series/detail":
             query = parse_qs(parsed.query)
             series_id = (query.get("series_id") or [""])[0]
@@ -913,6 +1031,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         parsed = urlparse(self.path)
+        equal_weight_search = (
+            parsed.path.startswith("/api/candidate-pools/")
+            and parsed.path.endswith("/equal-weight-search")
+        )
+        etf_equal_weight_search = (
+            parsed.path.startswith("/api/etf/pools/")
+            and parsed.path.endswith("/equal-weight-search")
+        )
         if parsed.path not in (
             "/api/analyze",
             "/api/optimize",
@@ -925,12 +1051,96 @@ class Handler(BaseHTTPRequestHandler):
             "/api/screening/presets",
             "/api/candidate-pools/build",
             "/api/walk-forward",
-        ):
+            "/api/etf/pools/build",
+            "/api/etf/portfolio/analyze",
+            "/api/etf/rotation",
+            "/api/etf/walk-forward",
+        ) and not equal_weight_search and not etf_equal_weight_search:
             self.send_error(HTTPStatus.NOT_FOUND)
             return
         try:
             length = int(self.headers.get("Content-Length", "0"))
             body = json.loads(self.rfile.read(length) or b"{}")
+            if parsed.path == "/api/etf/portfolio/analyze":
+                self.send_json(
+                    analyze_etf_portfolio(
+                        int(body.get("pool_run_id", 0)),
+                        ids=[str(value) for value in body.get("ids", [])]
+                        or None,
+                        weighting_mode=str(body.get("weighting_mode", "equal")),
+                        max_weight=float(body.get("max_weight", 0.35)),
+                        max_asset_weight=float(body.get("max_asset_weight", 0.70)),
+                    )
+                )
+                return
+            if parsed.path == "/api/etf/rotation":
+                self.send_json(
+                    backtest_etf_rotation(
+                        int(body.get("pool_run_id", 0)),
+                        lookback_days=int(body.get("lookback_days", 126)),
+                        rebalance_days=int(body.get("rebalance_days", 21)),
+                        top_n=int(body.get("top_n", 5)),
+                        transaction_cost_bps=float(
+                            body.get("transaction_cost_bps", 10.0)
+                        ),
+                        min_underlying_assets=int(
+                            body.get("min_underlying_assets", 2)
+                        ),
+                    )
+                )
+                return
+            if parsed.path == "/api/etf/walk-forward":
+                self.send_json(
+                    walk_forward_etf(
+                        int(body.get("pool_run_id", 0)),
+                        train_days=int(body.get("train_days", 504)),
+                        validation_days=int(
+                            body.get("validation_days", 126)
+                        ),
+                        test_days=int(body.get("test_days", 63)),
+                        step_days=int(body.get("step_days", 63)),
+                        embargo_days=int(body.get("embargo_days", 5)),
+                        max_candidates=int(body.get("max_candidates", 12)),
+                        parameters=body.get("parameters") or body,
+                    )
+                )
+                return
+            if etf_equal_weight_search:
+                parts = parsed.path.strip("/").split("/")
+                try:
+                    pool_run_id = int(parts[3])
+                except (IndexError, ValueError) as exc:
+                    raise ValueError("无效ETF候选池编号") from exc
+                self.send_json(
+                    search_etf_equal_weights(
+                        pool_run_id,
+                        parameters=body.get("parameters") or body,
+                    )
+                )
+                return
+            if parsed.path == "/api/etf/pools/build":
+                self.send_json(
+                    build_etf_candidate_pool(
+                        name=str(body.get("name", "")),
+                        parameters=body.get("parameters") or body,
+                    )
+                )
+                return
+            if equal_weight_search:
+                parts = parsed.path.strip("/").split("/")
+                try:
+                    pool_run_id = int(parts[2])
+                except (IndexError, ValueError) as exc:
+                    raise ValueError("无效候选池编号") from exc
+                self.send_json(
+                    search_equal_weight_subsets(
+                        pool_run_id,
+                        parameters=body.get("parameters")
+                        or body
+                        or {},
+                    )
+                )
+                return
             if parsed.path == "/api/candidate-pools/build":
                 self.send_json(
                     build_candidate_pool(

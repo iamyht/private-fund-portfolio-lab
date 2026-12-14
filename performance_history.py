@@ -332,7 +332,11 @@ def fetch_performance_chart(page, fund_id: str, timeout_ms: int) -> dict:
     access_marker = first_visible_text(page, access_markers)
     if access_marker:
         raise AccessBlocked(access_marker)
-    markers = ("不予展示基金过往业绩",)
+    # 「此区间无两个以上净值数据，无法绘制曲线」是 2026-12-13 发现的第三种无数据形态：
+    # 产品页所有净值字段均为 "--"，ECharts 因数据不足不绘制，此前未列入判据，
+    # 导致 read_chart_dataset 空等到 45 秒超时并记为 failed，从而每轮被反复重试
+    # （HF0000D9G2 连续两轮 failed，白占每轮 8 只额度中的 1 只）。
+    markers = ("不予展示基金过往业绩", "此区间无两个以上净值数据")
     marker = first_visible_text(page, markers)
     if marker:
         raise NoPerformanceData(marker)
