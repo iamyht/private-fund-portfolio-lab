@@ -1011,3 +1011,184 @@ def query_candidate_pool_items(
         "size": size,
         "rows": items,
     }
+
+
+def _load_all_pool_items(
+    run_id: int,
+    db: Path,
+) -> dict[str, dict[str, Any]]:
+    conn = sqlite3.connect(str(db), timeout=30)
+    conn.row_factory = sqlite3.Row
+    try:
+        rows = conn.execute(
+            """
+            SELECT * FROM candidate_pool_items
+            WHERE run_id=?
+            ORDER BY global_id
+            """,
+            (int(run_id),),
+        ).fetchall()
+    finally:
+        conn.close()
+    output: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        item = dict(row)
+        item["reasons"] = json.loads(item.pop("reasons_json"))
+        item["metrics"] = json.loads(item.pop("metrics_json"))
+        output[item["global_id"]] = item
+    return output
+
+
+def _diff_member_view(item: dict[str, Any] | None) -> dict[str, Any] | None:
+    if item is None:
+        return None
+    metrics = item.get("metrics") or {}
+    return {
+        "global_id": item["global_id"],
+        "display_name": metrics.get("display_name") or item["global_id"],
+        "asset_class": item["asset_class"],
+        "strategy": item["strategy"],
+        "volatility_layer": item["volatility_layer"],
+        "comparable_group": item["comparable_group"],
+        "decision": item["decision"],
+        "decision_stage": item["decision_stage"],
+        "rank": item.get("rank"),
+        "data_quality_grade": metrics.get("data_quality_grade"),
+        "annual_return": metrics.get("annual_return"),
+        "annual_vol": metrics.get("annual_vol"),
+        "sharpe": metrics.get("sharpe"),
+        "max_drawdown": metrics.get("max_drawdown"),
+        "es95_loss": metrics.get("es95_loss"),
+        "reasons": item.get("reasons") or [],
+    }
+
+
+def diff_candidate_pools(
+    base_run_id: int,
+    compare_run_id: int,
+    db: Path = OUT_DB,
+) -> dict[str, Any]:
+    """Compare two frozen candidate-pool snapshots without mutating either."""
+    base_run = get_candidate_pool_run(base_run_id, db)
+    compare_run = get_candidate_pool_run(compare_run_id, db)
+    base = _load_all_pool_items(base_run_id, db)
+    compare = _load_all_pool_items(compare_run_id, db)
+    base_selected = {
+        global_id
+        for global_id, item in base.items()
+        if item["decision"] == "selected"
+    }
+    compare_selected = {
+        global_id
+        for global_id, item in compare.items()
+        if item["decision"] == "selected"
+    }
+    added_ids = sorted(compare_selected - base_selected)
+    removed_ids = sorted(base_selected - compare_selected)
+    retained_ids = sorted(base_selected & compare_selected)
+    added = [_diff_member_view(compare[global_id]) for global_id in added_ids]
+    removed = [_diff_member_view(base[global_id]) for global_id in removed_ids]
+
+    metric_keys = (
+        "annual_return",
+        "annual_vol",
+        "sharpe",
+        "max_drawdown",
+        "es95_loss",
+    )
+    changes: list[dict[str, Any]] = []
+    counts = Counter()
+    for global_id in retained_ids:
+        left = base[global_id]
+        right = compare[global_id]
+        left_metrics = left.get("metrics") or {}
+        right_metrics = right.get("metrics") or {}
+        change_types: list[str] = []
+        if left["volatility_layer"] != right["volatility_layer"]:
+            change_types.append("volatility_layer")
+        if left["strategy"] != right["strategy"]:
+            change_types.append("strategy")
+        if left["decision_stage"] != right["decision_stage"]:
+            change_types.append("decision_stage")
+        if left_metrics.get("data_quality_grade") != right_metrics.get(
+            "data_quality_grade"
+        ):
+            change_types.append("quality")
+        if left.get("rank") != right.get("rank"):
+            change_types.append("rank")
+        metric_deltas: dict[str, float] = {}
+        for key in metric_keys:
+            before = _as_float(left_metrics.get(key))
+            after = _as_float(right_metrics.get(key))
+            if before is None or after is None:
+                if before != after:
+                    change_types.append("metrics")
+                    metric_deltas[key] = (
+                        (after - before)
+                        if after is not None and before is not None
+                        else 0.0
+                    )
+                continue
+            delta = after - before
+            metric_deltas[key] = delta
+            if abs(delta) > 1e-12 and "metrics" not in change_types:
+                change_types.append("metrics")
+        if change_types:
+            counts.update(change_types)
+            changes.append(
+                {
+                    "global_id": global_id,
+                    "display_name": right_metrics.get("display_name")
+                    or global_id,
+                    "change_types": change_types,
+                    "base": _diff_member_view(left),
+                    "compare": _diff_member_view(right),
+                    "metric_deltas": metric_deltas,
+                }
+            )
+
+    attribution: list[str] = []
+    if base_run.get("parameters") != compare_run.get("parameters"):
+        attribution.append("筛选参数或阈值发生变化")
+    if base_run.get("data_fingerprint") != compare_run.get("data_fingerprint"):
+        attribution.append("数据快照或指标计算版本发生变化")
+    if base_run.get("metric_version") != compare_run.get("metric_version"):
+        attribution.append("指标版本发生变化")
+    if not attribution and (added_ids or removed_ids or changes):
+        attribution.append("快照构建结果发生变化，需检查成员输入与执行环境")
+    return {
+        "base_run": {
+            "run_id": base_run["run_id"],
+            "name": base_run["name"],
+            "data_cutoff": base_run.get("data_cutoff"),
+            "data_fingerprint": base_run.get("data_fingerprint"),
+            "selected_count": len(base_selected),
+            "parameters": base_run.get("parameters"),
+        },
+        "compare_run": {
+            "run_id": compare_run["run_id"],
+            "name": compare_run["name"],
+            "data_cutoff": compare_run.get("data_cutoff"),
+            "data_fingerprint": compare_run.get("data_fingerprint"),
+            "selected_count": len(compare_selected),
+            "parameters": compare_run.get("parameters"),
+        },
+        "summary": {
+            "base_selected": len(base_selected),
+            "compare_selected": len(compare_selected),
+            "added_count": len(added),
+            "removed_count": len(removed),
+            "retained_count": len(retained_ids),
+            "changed_retained_count": len(changes),
+            "volatility_layer_changes": counts["volatility_layer"],
+            "strategy_changes": counts["strategy"],
+            "decision_stage_changes": counts["decision_stage"],
+            "quality_changes": counts["quality"],
+            "rank_changes": counts["rank"],
+            "metric_changes": counts["metrics"],
+        },
+        "attribution": attribution,
+        "added": added,
+        "removed": removed,
+        "changes": changes,
+    }

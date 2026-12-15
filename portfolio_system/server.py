@@ -35,6 +35,7 @@ from .migrations import CURRENT_SCHEMA_VERSION, ensure_schema
 from .integrate import OUT_DB
 from .candidate_pool import (
     build_candidate_pool,
+    diff_candidate_pools,
     get_candidate_pool_run,
     list_candidate_pool_runs,
     query_candidate_pool_items,
@@ -45,6 +46,7 @@ from .equal_weight_search import (
     search_equal_weight_subsets,
 )
 from .market_data_engine import market_summary
+from .metric_definitions import metric_definition_catalog
 from .etf_portfolio import (
     analyze_etf_portfolio,
     backtest_etf_rotation,
@@ -82,7 +84,7 @@ from .v2_domain import (
 
 ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "static"
-APP_VERSION = "2.0.0-dev.1"
+APP_VERSION = "2.0.0-dev.3"
 
 
 def rows_json(rows: list[sqlite3.Row]) -> list[dict]:
@@ -639,6 +641,9 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path == "/api/meta":
             self.send_json(meta_payload())
             return
+        if parsed.path == "/api/v4/metric-definitions":
+            self.send_json(metric_definition_catalog())
+            return
         if parsed.path == "/api/v4/universe":
             query = parse_qs(parsed.query)
             try:
@@ -783,6 +788,17 @@ class Handler(BaseHTTPRequestHandler):
                         size=int((query.get("size") or ["100"])[0]),
                     )
                     self.send_json(payload)
+                except KeyError:
+                    self.send_json({"error": "候选池不存在"}, 404)
+                except (TypeError, ValueError) as exc:
+                    self.send_json({"error": str(exc)}, 400)
+                return
+            if len(parts) == 5 and parts[3] == "diff":
+                try:
+                    other_run_id = int(parts[4])
+                    self.send_json(
+                        diff_candidate_pools(run_id, other_run_id)
+                    )
                 except KeyError:
                     self.send_json({"error": "候选池不存在"}, 404)
                 except (TypeError, ValueError) as exc:

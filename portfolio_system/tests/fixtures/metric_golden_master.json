@@ -1,0 +1,31 @@
+{
+  "fixture_version": "v2-golden-1",
+  "input": {
+    "return_pattern": [0.012, -0.008, 0.004, 0.0, 0.015, -0.02],
+    "repeat": 20,
+    "start_date": "2021-01-08",
+    "frequency": "W-FRI",
+    "starting_nav": 100.0
+  },
+  "expected": {
+    "metric_version": "1.5.0",
+    "frequency_class": "weekly",
+    "annualization_factor": 52.0,
+    "years": 2.2806297056810405,
+    "annual_return": 0.01749648501063894,
+    "annual_arithmetic_return": 0.02097478991596597,
+    "annual_vol": 0.08608555116485105,
+    "sharpe": 0.24365052708787246,
+    "max_drawdown": -0.02000000000000013,
+    "es95_loss": 0.02000000000000004,
+    "es99_loss": 0.02000000000000013,
+    "skew": -0.45082901038882134,
+    "excess_kurtosis": -0.9614155479936352,
+    "zero_return_rate": 0.16806722689075632,
+    "positive_rate": 0.4957983193277311,
+    "worst_4w": -0.012238776320000144,
+    "worst_12w": 0.005161928308860864,
+    "analysis_obs": 119,
+    "data_quality_grade": "B"
+  }
+}

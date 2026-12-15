@@ -527,6 +527,27 @@ input[type=range]{width:100%;accent-color:var(--accent)}
         <div class="panel pad" style="background:transparent;box-shadow:none;border-top:1px solid rgba(255,255,255,.08);margin-top:8px">
           <div class="toolbar">
             <div>
+              <h3 style="margin:0">候选池版本差异</h3>
+              <div class="muted small" style="margin-top:5px">比较两个冻结快照的入选成员、波动层、质量、排名和指标变化，并提示参数或数据版本归因。</div>
+            </div>
+            <div class="actions">
+              <select id="cp-diff-base" class="btn"></select>
+              <span class="muted small">对比</span>
+              <select id="cp-diff-compare" class="btn"></select>
+              <button class="btn primary small" id="btn-candidate-diff">生成差异</button>
+            </div>
+          </div>
+          <div class="notice" id="cpDiffSummary">至少需要两个候选池快照才能比较。</div>
+          <div class="tablewrap">
+            <table>
+              <thead><tr><th>变化</th><th>产品</th><th>波动层</th><th>质量</th><th class="num">CAGR 变化</th><th class="num">波动变化</th><th class="num">MDD 变化</th><th class="wrap">原因 / 指标</th></tr></thead>
+              <tbody id="cpDiffRows"><tr><td colspan="8" class="muted">尚未比较</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="panel pad" style="background:transparent;box-shadow:none;border-top:1px solid rgba(255,255,255,.08);margin-top:8px">
+          <div class="toolbar">
+            <div>
               <h3 style="margin:0">等权子集可行性搜索</h3>
               <div class="muted small" style="margin-top:5px">
                 只从当前候选池快照的入选产品中搜索；每只入选产品权重固定为 1/N，不混入可变权重优化。
@@ -1049,7 +1070,7 @@ const cls = x => +x > 0 ? "pos" : +x < 0 ? "neg" : "";
 const S = {meta:null, rows:[], page:1, size:30, total:0, selected:new Map(), analysis:null, solutions:null, detail:null,
   screeningPresets:[], screeningGroups:null, screeningRun:null, universeStats:null,
   candidatePools:[], candidateRun:null, candidateItems:null, candidatePage:1, candidateSize:100,
-  equalWeightSearch:null, v2Data:null, v2Page:1, v2Size:50};
+  candidateDiff:null, equalWeightSearch:null, v2Data:null, v2Page:1, v2Size:50};
 
 function toast(msg){
   const el=$("#toast"); el.textContent=msg; el.classList.add("on");
@@ -1182,6 +1203,18 @@ async function loadCandidatePools(){
     $("#cp-run-select").innerHTML='<option value="">历史快照</option>'+S.candidatePools.map(r=>
       `<option value="${r.run_id}">#${r.run_id} · ${esc(r.name)} · 入选 ${r.selected_count}</option>`
     ).join("");
+    const diffOptions=S.candidatePools.map(r=>
+      `<option value="${r.run_id}">#${r.run_id} · ${esc(r.name)} · ${r.selected_count}</option>`
+    ).join("");
+    $("#cp-diff-base").innerHTML=diffOptions;
+    $("#cp-diff-compare").innerHTML=diffOptions;
+    if(S.candidatePools.length>=2){
+      $("#cp-diff-base").value=String(S.candidatePools[1].run_id);
+      $("#cp-diff-compare").value=String(S.candidatePools[0].run_id);
+      $("#cpDiffSummary").textContent="选择两个快照后点击“生成差异”。";
+    }else{
+      $("#cpDiffSummary").textContent="当前只有一个候选池快照；构建第二份快照后可比较版本差异。";
+    }
     if(S.candidatePools.length){
       const current=S.candidateRun?.run_id;
       const target=S.candidatePools.some(r=>r.run_id===current)?current:S.candidatePools[0].run_id;
@@ -1313,6 +1346,72 @@ $("#btn-candidate-filter").onclick=()=>loadCandidatePoolItems(true);
 $("#cp-query").onkeydown=e=>{if(e.key==="Enter")loadCandidatePoolItems(true)};
 $("#cp-prev").onclick=()=>{if(S.candidateRun&&S.candidatePage>1){S.candidatePage--;loadCandidatePoolItems(false)}};
 $("#cp-next").onclick=()=>{if(S.candidateRun&&S.candidateItems&&S.candidatePage*S.candidateItems.size<S.candidateItems.total){S.candidatePage++;loadCandidatePoolItems(false)}};
+
+$("#btn-candidate-diff").onclick=async()=>{
+  const base=$("#cp-diff-base").value,compare=$("#cp-diff-compare").value;
+  if(!base||!compare){toast("请选择两个候选池快照");return}
+  if(base===compare){toast("请选择两个不同快照");return}
+  const btn=$("#btn-candidate-diff"),old=btn.innerHTML;
+  btn.disabled=true;btn.innerHTML='<span class="loading"></span> 比较';
+  try{
+    const diff=await api(`/api/candidate-pools/${base}/diff/${compare}`);
+    S.candidateDiff=diff;
+    renderCandidateDiff(diff);
+  }catch(e){toast(e.message)}
+  finally{btn.disabled=false;btn.innerHTML=old}
+};
+function signedPct(value){
+  if(value==null||Number.isNaN(+value))return "—";
+  const n=+value;
+  return `${n>0?"+":""}${(100*n).toFixed(2)}%`;
+}
+function renderCandidateDiff(diff){
+  const s=diff.summary||{};
+  $("#cpDiffSummary").innerHTML=`<b>#${diff.base_run.run_id} → #${diff.compare_run.run_id}</b> · 新增 ${s.added_count} · 移除 ${s.removed_count} · 保留 ${s.retained_count} · 其中 ${s.changed_retained_count} 只发生变化。归因：${esc((diff.attribution||[]).join("；")||"未发现参数或数据版本差异")}。`;
+  const rows=[];
+  for(const item of diff.added||[]){
+    rows.push({kind:"新增",label:"新增入选",item,side:item});
+  }
+  for(const item of diff.removed||[]){
+    rows.push({kind:"移除",label:"移除入选",item,side:item});
+  }
+  for(const change of diff.changes||[]){
+    rows.push({kind:"变化",label:`保留·${(change.change_types||[]).join("/")}`,item:change,side:change.compare});
+  }
+  if(!rows.length){
+    $("#cpDiffRows").innerHTML='<tr><td colspan="8"><div class="empty">两个快照没有成员差异</div></td></tr>';
+    return;
+  }
+  $("#cpDiffRows").innerHTML=rows.map(row=>{
+    const side=row.side||{},base=row.item.base||{},comp=row.item.compare||{};
+    const deltas=row.item.metric_deltas||{};
+    const layer=row.kind==="变化"
+      ? `${v2TierLabel(base.volatility_layer)} → ${v2TierLabel(comp.volatility_layer)}`
+      : v2TierLabel(side.volatility_layer);
+    const quality=row.kind==="变化"
+      ? `${base.data_quality_grade||"—"} → ${comp.data_quality_grade||"—"}`
+      : side.data_quality_grade||"—";
+    const reason=row.kind==="变化"
+      ? (row.item.change_types||[]).map(type=>{
+          if(type==="metrics")return `指标变化 ${Object.keys(deltas).join("、")}`;
+          if(type==="rank")return `排名 ${base.rank??"—"} → ${comp.rank??"—"}`;
+          if(type==="volatility_layer")return "波动层移动";
+          if(type==="quality")return "数据质量变化";
+          if(type==="strategy")return "策略标签变化";
+          return type;
+        }).join("；")
+      : (side.decision_stage==="selected"?"通过候选池准入":(side.reasons||[]).join("；"));
+    return `<tr>
+      <td><span class="pill ${row.kind==="新增"?"":row.kind==="移除"?"warn":""}">${esc(row.label)}</span></td>
+      <td class="name">${esc(side.display_name||side.global_id)}<br><span class="muted small">${esc(side.global_id)} · ${side.asset_class==="public"?"公募":"私募"} · ${esc(side.strategy||"—")}</span></td>
+      <td>${esc(layer)}</td><td>${esc(quality)}</td>
+      <td class="num ${cls(deltas.annual_return)}">${row.kind==="变化"?signedPct(deltas.annual_return):"—"}</td>
+      <td class="num">${row.kind==="变化"?signedPct(deltas.annual_vol):"—"}</td>
+      <td class="num">${row.kind==="变化"?signedPct(deltas.max_drawdown):"—"}</td>
+      <td class="wrap">${esc(reason)}</td>
+    </tr>`;
+  }).join("");
+}
 
 function optionalNumber(id){
   const value=$(id).value.trim();

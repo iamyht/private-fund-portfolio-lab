@@ -1,23 +1,20 @@
 {
   "audit_version": "v2-phase0-1",
-  "generated_at": "2026-12-16T06:14:15+08:00",
+  "generated_at": "2026-12-16T06:21:02+08:00",
   "repository": {
     "root": "D:\\mysw\\私募排排",
     "branch": "main",
-    "commit": "195b888781ae4769c7c463ec231b56b17397e8f7",
+    "commit": "7778605b31093722c6b60a526b63c72633b3f411",
     "dirty_files": [
-      "M crawl_loop.py",
-      "M performance_history.py",
-      "M portfolio_system/integrate.py",
+      "M portfolio_system/candidate_pool.py",
       "M portfolio_system/server.py",
       "M portfolio_system/static/index.html",
-      "M portfolio_system/tests/test_phase311_screening.py",
+      "M portfolio_system/tests/test_candidate_pool.py",
       "M \"\\347\\247\\201\\345\\213\\237\\347\\273\\204\\345\\220\\210\\345\\210\\206\\346\\236\\220\\347\\263\\273\\347\\273\\237_\\344\\270\\200\\351\\224\\256\\345\\220\\257\\345\\212\\250.bat\"",
-      "?? docs/",
-      "?? portfolio_system/tests/test_v2_audit.py",
-      "?? portfolio_system/tests/test_v2_domain.py",
-      "?? portfolio_system/v2_audit.py",
-      "?? portfolio_system/v2_domain.py"
+      "?? docs/v2/PHASE2_PHASE4_PROGRESS.md",
+      "?? portfolio_system/metric_definitions.py",
+      "?? portfolio_system/tests/fixtures/",
+      "?? portfolio_system/tests/test_metric_golden_master.py"
     ]
   },
   "modules": [
@@ -44,8 +41,8 @@
     {
       "module": "candidate_pool",
       "path": "D:\\mysw\\私募排排\\portfolio_system\\candidate_pool.py",
-      "lines": 1013,
-      "size_bytes": 35507,
+      "lines": 1194,
+      "size_bytes": 42551,
       "imports": [
         "integrate",
         "migrations"
@@ -109,6 +106,16 @@
       ]
     },
     {
+      "module": "metric_definitions",
+      "path": "D:\\mysw\\私募排排\\portfolio_system\\metric_definitions.py",
+      "lines": 184,
+      "size_bytes": 6999,
+      "imports": [
+        "analytics",
+        "etf_portfolio"
+      ]
+    },
+    {
       "module": "migrations",
       "path": "D:\\mysw\\私募排排\\portfolio_system\\migrations.py",
       "lines": 865,
@@ -141,8 +148,8 @@
     {
       "module": "server",
       "path": "D:\\mysw\\私募排排\\portfolio_system\\server.py",
-      "lines": 1393,
-      "size_bytes": 55007,
+      "lines": 1409,
+      "size_bytes": 55717,
       "imports": [
         "analytics",
         "candidate_pool",
@@ -150,6 +157,7 @@
         "etf_portfolio",
         "integrate",
         "market_data_engine",
+        "metric_definitions",
         "migrations",
         "screening_engine",
         "unified_universe",
@@ -273,6 +281,14 @@
       "to": "migrations"
     },
     {
+      "from": "metric_definitions",
+      "to": "analytics"
+    },
+    {
+      "from": "metric_definitions",
+      "to": "etf_portfolio"
+    },
+    {
       "from": "migrations",
       "to": "analytics"
     },
@@ -319,6 +335,10 @@
     {
       "from": "server",
       "to": "market_data_engine"
+    },
+    {
+      "from": "server",
+      "to": "metric_definitions"
     },
     {
       "from": "server",
@@ -419,6 +439,7 @@
     "/api/v3/portfolio/optimize",
     "/api/v3/universe",
     "/api/v4/instruments/",
+    "/api/v4/metric-definitions",
     "/api/v4/universe",
     "/api/v4/universe/summary",
     "/api/walk-forward"
@@ -426,22 +447,22 @@
   "database": {
     "exists": true,
     "path": "D:\\mysw\\私募排排\\data\\portfolio_system\\private_fund_analysis.db",
-    "size_bytes": 1107083264,
-    "modified_at": "2026-12-16T06:14:04+08:00",
+    "size_bytes": 1168687104,
+    "modified_at": "2026-12-16T06:20:55+08:00",
     "schema_version": 12,
     "user_version": 12,
     "index_count": 57,
     "table_count": 48,
     "counts": {
-      "candidate_pool_groups": 103,
-      "candidate_pool_items": 33053,
-      "candidate_pool_runs": 1,
+      "candidate_pool_groups": 204,
+      "candidate_pool_items": 66106,
+      "candidate_pool_runs": 2,
       "canonical_keys": 20797,
       "data_quality_events": 0,
       "equal_weight_searches": 1,
       "equal_weight_solutions": 20,
-      "etf_candidate_pool_items": 0,
-      "etf_candidate_pool_runs": 0,
+      "etf_candidate_pool_items": 3226,
+      "etf_candidate_pool_runs": 2,
       "etf_catalog": 2052,
       "etf_equal_weight_searches": 0,
       "etf_import_runs": 1,

@@ -6,6 +6,7 @@ from pathlib import Path
 from portfolio_system import analytics
 from portfolio_system.candidate_pool import (
     build_candidate_pool,
+    diff_candidate_pools,
     get_candidate_pool_run,
     normalize_parameters,
     query_candidate_pool_items,
@@ -311,6 +312,53 @@ class CandidatePoolTests(unittest.TestCase):
         )
         domains = set(result["summary"]["selected_by_domain"])
         self.assertEqual(domains, {"public", "private"})
+
+    def test_candidate_pool_version_diff_and_attribution(self):
+        common = {
+            "allowed_quality_grades": ["A", "B"],
+            "min_years": 2,
+            "min_weekly_obs": 104,
+            "min_analysis_obs": 24,
+            "max_per_group_layer": 10,
+            "max_total_candidates": 10,
+            "max_per_family": 1,
+            "max_strategy_share": 0.8,
+        }
+        base = build_candidate_pool(
+            name="基准池",
+            universe_scope="private",
+            parameters=common,
+            db=self.db,
+        )
+        compare = build_candidate_pool(
+            name="收紧高波阈值池",
+            universe_scope="private",
+            parameters={
+                **common,
+                "vol_low_max": 0.07,
+                "vol_mid_max": 0.10,
+                "vol_high_max": 0.11,
+            },
+            db=self.db,
+        )
+        diff = diff_candidate_pools(
+            base["run_id"],
+            compare["run_id"],
+            db=self.db,
+        )
+        self.assertEqual(diff["base_run"]["run_id"], base["run_id"])
+        self.assertEqual(diff["compare_run"]["run_id"], compare["run_id"])
+        self.assertIn(
+            "PF000004",
+            {item["global_id"] for item in diff["removed"]},
+        )
+        self.assertTrue(
+            any("筛选参数" in reason for reason in diff["attribution"])
+        )
+        self.assertEqual(
+            diff["summary"]["removed_count"],
+            len(diff["removed"]),
+        )
 
 
 if __name__ == "__main__":

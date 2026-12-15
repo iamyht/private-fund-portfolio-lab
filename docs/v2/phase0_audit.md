@@ -1,10 +1,10 @@
 # V2.0 Phase 0 现状审计（自动生成）
 
-- 生成时间：2026-12-16T06:14:15+08:00
+- 生成时间：2026-12-16T06:21:02+08:00
 - 分支：main
-- Commit：195b888781ae4769c7c463ec231b56b17397e8f7
-- 模块数：17
-- API 路径字面量：44
+- Commit：7778605b31093722c6b60a526b63c72633b3f411
+- 模块数：18
+- API 路径字面量：45
 - 数据库：D:\mysw\私募排排\data\portfolio_system\private_fund_analysis.db
 - Schema：12
 
@@ -17,8 +17,8 @@
 | `nav_history` | 2,855,958 |
 | `instrument_catalog` | 36,881 |
 | `instrument_metric_snapshot` | 33,053 |
-| `candidate_pool_runs` | 1 |
-| `candidate_pool_items` | 33,053 |
+| `candidate_pool_runs` | 2 |
+| `candidate_pool_items` | 66,106 |
 | `equal_weight_searches` | 1 |
 | `etf_catalog` | 2,052 |
 | `etf_price_daily` | 1,496,060 |
