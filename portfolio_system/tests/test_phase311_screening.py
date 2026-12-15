@@ -145,14 +145,55 @@ class MultiVolatilityScreeningTests(unittest.TestCase):
             "INSERT INTO screening_presets VALUES(?,?,?,?,?,?,?,?,?)",
             ("custom_x", "保留预设", "mid", 0, 1, "1", "{}", "a", "a"),
         )
+        src.execute("CREATE TABLE instrument_catalog(global_id TEXT PRIMARY KEY)")
+        src.execute("INSERT INTO instrument_catalog VALUES('PFKEEP01')")
+        src.execute(
+            "CREATE TABLE candidate_pool_items("
+            "run_id INTEGER,global_id TEXT,PRIMARY KEY(run_id,global_id))"
+        )
+        src.execute("INSERT INTO candidate_pool_items VALUES(7,'PFKEEP01')")
+        src.execute(
+            "CREATE TABLE equal_weight_searches("
+            "search_id INTEGER PRIMARY KEY,pool_run_id INTEGER)"
+        )
+        src.execute("INSERT INTO equal_weight_searches VALUES(3,7)")
+        src.execute(
+            "CREATE TABLE etf_price_daily("
+            "global_id TEXT,trade_date TEXT,price_basis TEXT,"
+            "PRIMARY KEY(global_id,trade_date))"
+        )
+        src.execute(
+            "INSERT INTO etf_price_daily VALUES('OF510300','2026-01-01',"
+            "'adjusted_nav_proxy')"
+        )
         src.commit()
         src.close()
         dst = sqlite3.connect(target)
         copied = preserve_extension_tables(dst, source)
         count = dst.execute("SELECT COUNT(*) FROM screening_presets").fetchone()[0]
+        unified_count = dst.execute(
+            "SELECT COUNT(*) FROM instrument_catalog"
+        ).fetchone()[0]
+        pool_count = dst.execute(
+            "SELECT COUNT(*) FROM candidate_pool_items"
+        ).fetchone()[0]
+        search_count = dst.execute(
+            "SELECT COUNT(*) FROM equal_weight_searches"
+        ).fetchone()[0]
+        etf_count = dst.execute(
+            "SELECT COUNT(*) FROM etf_price_daily"
+        ).fetchone()[0]
         dst.close()
         self.assertIn("screening_presets", copied)
+        self.assertIn("instrument_catalog", copied)
+        self.assertIn("candidate_pool_items", copied)
+        self.assertIn("equal_weight_searches", copied)
+        self.assertIn("etf_price_daily", copied)
         self.assertEqual(count, 1)
+        self.assertEqual(unified_count, 1)
+        self.assertEqual(pool_count, 1)
+        self.assertEqual(search_count, 1)
+        self.assertEqual(etf_count, 1)
 
 
 if __name__ == "__main__":

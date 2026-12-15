@@ -32,6 +32,24 @@ class NoPerformanceData(RuntimeError):
     """Raised when the product page explicitly states performance is unavailable."""
 
 
+class ProductNotFound(RuntimeError):
+    """Raised when the product page returns HTTP 404 / 「找不到该基金产品」.
+
+    2026-12-15 20:38 复盘修正（原 19:40 认定「404=已下架终态空样本」误判）：
+      - 登录态访问 HF00009F2E 等在采队列产品返回 404「找不到该基金产品」，
+        但匿名访问同一 URL 返回 HTTP 200 且标题为真实产品名；
+      - 连 12-10 已成功采集的 HF0000C9AC 也出现登录态 404 / 匿名 200。
+    说明 404 是账号/会话层的访问限制（软性受限），不是产品下架。
+    因此 404 不再写入 empty（会永久误标正常产品），只记为 failed 保持待采；
+    当单轮出现 REPEATED_404_LIMIT 次 404 时提前停轮并输出报警标记，
+    由 crawl_loop 停止循环、等待人工核验账号状态。
+    """
+
+
+# 单轮（probe 1 + follow 7）累计出现 3 次 404 即视为 repeated-404，提前停轮报警。
+REPEATED_404_LIMIT = 3
+
+
 class AccessBlocked(RuntimeError):
     """Raised when the site requests rate-limit cooldown or account verification."""
 
@@ -318,11 +336,13 @@ def chart_dataset_payload(source: list[list], fund_id: str) -> dict:
 
 
 def fetch_performance_chart(page, fund_id: str, timeout_ms: int) -> dict:
-    page.goto(
+    response = page.goto(
         f"https://dc.simuwang.com/product/{fund_id}.html",
         wait_until="domcontentloaded",
         timeout=max(timeout_ms, 15000),
     )
+    if response is not None and response.status in (404, 410):
+        raise ProductNotFound(f"HTTP {response.status} 产品页不存在")
     page.wait_for_timeout(1200)
     access_markers = (
         "访问频率过高",
@@ -336,15 +356,21 @@ def fetch_performance_chart(page, fund_id: str, timeout_ms: int) -> dict:
     # 产品页所有净值字段均为 "--"，ECharts 因数据不足不绘制，此前未列入判据，
     # 导致 read_chart_dataset 空等到 45 秒超时并记为 failed，从而每轮被反复重试
     # （HF0000D9G2 连续两轮 failed，白占每轮 8 只额度中的 1 只）。
-    markers = ("不予展示基金过往业绩", "此区间无两个以上净值数据")
+    # 注意：「找不到该基金产品」是 404 错误页文案，不是"无公开业绩"，
+    # 必须归入 ProductNotFound，禁止写入 empty（2026-12-15 误判教训）。
+    markers = ("不予展示基金过往业绩", "此区间无两个以上净值数据", "找不到该基金产品")
     marker = first_visible_text(page, markers)
     if marker:
+        if marker == "找不到该基金产品":
+            raise ProductNotFound(f"页面提示「{marker}」")
         raise NoPerformanceData(marker)
     try:
         dataset = read_chart_dataset(page, timeout_ms)
     except TimeoutError:
         marker = first_visible_text(page, markers)
         if marker:
+            if marker == "找不到该基金产品":
+                raise ProductNotFound(f"页面提示「{marker}」")
             raise NoPerformanceData(marker)
         if history_tab_has_no_data(page):
             raise NoPerformanceData("历史净值表暂无数据")
@@ -487,7 +513,7 @@ def save_performance_payload(
     return len(rows)
 
 
-def save_empty_payload(conn: sqlite3.Connection, fund_id: str) -> None:
+def save_empty_payload(conn: sqlite3.Connection, fund_id: str, reason: str = "") -> None:
     conn.execute(
         """INSERT INTO private_performance_progress
         VALUES (?,?,?,?,?,?,?) ON CONFLICT(fund_id) DO UPDATE SET
@@ -500,7 +526,7 @@ def save_empty_payload(conn: sqlite3.Connection, fund_id: str) -> None:
             0,
             "",
             "",
-            "完整历史收益曲线为空列表",
+            reason or "完整历史收益曲线为空列表",
             stamp(),
         ),
     )
@@ -609,6 +635,8 @@ def main() -> int:
     print(f"待处理 {len(fund_ids)} 只产品")
 
     ok = failed = empty = 0
+    not_found_total = 0
+    repeated_404 = False
     if not args.export_only:
         with sync_playwright() as pw:
             if args.cdp_url:
@@ -647,6 +675,7 @@ def main() -> int:
                                 {
                                     "fund_id": fund_id,
                                     "empty": isinstance(exc, NoPerformanceData),
+                                    "not_found": isinstance(exc, ProductNotFound),
                                     "ok": False,
                                     "error": f"{type(exc).__name__}: {exc}",
                                 }
@@ -704,6 +733,20 @@ def main() -> int:
                         )
                         conn.commit()
                         print(f"  [{offset}/{len(fund_ids)}] {fund_id}: {exc}")
+                        if (
+                            "ProductNotFound" in str(exc)
+                            or "找不到该基金产品" in str(exc)
+                        ):
+                            not_found_total += 1
+                            if not_found_total >= REPEATED_404_LIMIT:
+                                repeated_404 = True
+                                stop = True
+                                print(
+                                    "ALERT: 本轮累计 "
+                                    f"{not_found_total} 只产品页返回 HTTP 404"
+                                    "（找不到该基金产品），疑似账号访问受限；"
+                                    "已提前停轮且不写入空样本，等待人工核验"
+                                )
                         if any(
                             token in str(exc)
                             for token in (
@@ -735,6 +778,8 @@ def main() -> int:
         "success": ok,
         "failed": failed,
         "empty": empty,
+        "not_found": not_found_total,
+        "repeated_404": repeated_404,
         "total_success": progress[1] or 0,
         "total_failed": progress[2] or 0,
         "total_empty": progress[3] or 0,

@@ -14,6 +14,10 @@
   2026-12-11 04:38 用户授权「适度缩短冷却」：轮间 45 → 35 分钟（≈312 只/天），
   同时把「受阻冷却」反向加长到 60 分钟——正常路径提速，异常路径加重惩罚。
   2026-12-14 20:06 用户再次授权：轮间 35 → 20 分钟（≈528 只/天）。
+  2026-12-15 20:38 用户授权回退：轮间 20 → 35 分钟（≈313 只/天）。
+    回退原因：提速约 22 小时后（约 520 只）站点开始对登录态多数产品页返回伪 404，
+    匿名访问同一 URL 仍 200。疑似触达账号级查看额度/风控，故恢复 35 分钟节拍；
+    同时 404 不再视为「已下架空样本」，只记 failed 并触发 repeated-404 停轮报警。
   只压缩轮间静默期，单轮突发仍为 8 只；回滚条件见 ROUND_PAUSE_MIN 处注释。
   探测若被限流，冷却后重试；连续 MAX_CONSEC_FAIL 次仍失败则整体退出。
 
@@ -55,23 +59,21 @@ PROBE_COUNT = 1            # 每轮探测只数
 # 故 07:20 起下调为 7，使「探测 1 + 续采 7 = 8 只/轮」，配合 45 分钟轮间隔 ≈ 250 只/天。
 FOLLOW_COUNT = 7
 # 轮间暂停：12-11 04:38 由 45 → 35 分钟；12-14 20:06 用户授权再降至 20 分钟。
+#   2026-12-15 20:38 用户授权回退至 35 分钟（≈313 只/天）：20 分钟节拍运行约 22 小时
+#   （约 520 只）后，登录态下多数产品页返回伪 404（匿名仍 200），疑似账号级查看额度受限。
 #   历史风控边界（两次实测）：
 #     - 10 只 / 30 分钟：第 11 只 HF00007380 触发 AccessBlocked，账号转短信验证；
 #     - 8 只 / 45 分钟：连续 27 轮（约 20 小时）零风控。
-#   本次口径：8 只 / 20 分钟 = 每 2.5 分钟 1 只，平均密度已低于当年触发值的
-#   3.0 分钟/只。判断依据：拦截发生在同一轮的第 11 只、且前 10 只无任何提示，
-#   说明触发点是「单轮突发计数」而非「滚动平均密度」；单轮 8 只的突发形态未变，
-#   改变的是轮与轮之间的静默期，故风险主要落在「账号日累计」这一未知维度上。
-#   监控与回滚：出现 blocked → 直接回滚到 35 分钟，或把 BLOCK_PAUSE_MIN 提到 120；
-#   若连续 2 轮 blocked 视为阈值已下移，停止提速。
-#   日均产能 312 → 约 528 只。
-ROUND_PAUSE_MIN = 20
+#   恢复 35 分钟后仍需观察；若再出现 blocked 或 repeated_404，优先考虑 45 分钟或日上限。
+#   日均产能 312 → 约 528 → 约 313 只（DAILY_CAPACITY 由参数自动推导）。
+ROUND_PAUSE_MIN = 35
 # 受阻冷却：一旦真的被限流/前置检查未通过，冷却时间不减反增（45 → 60 分钟）。
 #   逻辑是「正常节奏缩短、异常惩罚加重」，把缩短的风险只放在无异常路径上。
 BLOCK_PAUSE_MIN = 60
 DELAY = 10.0
 TIMEOUT = 30
 MAX_CONSEC_FAIL = 6        # 连续失败上限（6 次 × 60 分钟受阻冷却 = 6 小时）
+ZERO_PROGRESS_LIMIT = 3    # 连续零进展轮次上限（每轮 20 分钟静默，3 轮≈1 小时即熔断）
 POSTPROCESS_EVERY = 5      # 每 N 轮做一次合并 + 重算（仅用于 policy 展示）
 # 真正的重算触发条件：每新增 N 只成功产品。
 # 原先按 round_no % 5 触发，但 round_no 每次启动都从 1 重新计数，一旦中途重启
@@ -80,6 +82,7 @@ POSTPROCESS_EVERY_FUNDS = 40
 MARK = OUT / "postprocess_marker.json"
 REPORTS = OUT / "reports"          # 每轮总结报告：按日归档 + latest.md
 LATEST_JSON = OUT / "latest_round.json"
+ALERT_404 = OUT / "ALERT_repeated_404.json"   # repeated-404 停轮报警落盘
 ROUND_EXEC_MIN = 1.8               # 实测单轮采集耗时（探测 + 续采，约 1.8~2.0 分钟）
 # 日均产能按参数推导，而不是硬编码。教训：12-11 把 45 分钟改成 35 分钟后，
 # 报告里的 ETA 仍按旧的 240 只/天计算，连续给出了偏差 30% 的"15.5 天"。
@@ -281,13 +284,13 @@ def run_stage(name: str, cmd: list[str], timeout: int) -> dict:
 
     elapsed = round(time.time() - t0, 1)
     blob = (proc.stdout or "") + (proc.stderr or "")
+    summary = _trailing_summary(proc.stdout or "")
     blocked = BLOCK_RE.search(blob) is not None
     # 强证据优先：采集脚本每轮结束会打印汇总 JSON（processed/success/failed）。
     # 若汇总显示 failed==0 且确有成功项，则本轮不存在被拦截的产品，
     # 无论文本里出现了什么数字或提示词，都判为未受限流。
     # 这是"以结构化结果推翻文本猜测"的兜底，专治计数里恰好出现 403/429 的误报。
     if blocked:
-        summary = _trailing_summary(proc.stdout or "")
         if summary is not None and summary.get("failed", 1) == 0 \
                 and summary.get("success", 0) > 0:
             blocked = False
@@ -299,6 +302,7 @@ def run_stage(name: str, cmd: list[str], timeout: int) -> dict:
         "returncode": proc.returncode,
         "elapsed_s": elapsed,
         "blocked": blocked,
+        "summary": summary,
         "stdout_tail": (proc.stdout or "")[-800:],
         "stderr_tail": (proc.stderr or "")[-400:],
     }
@@ -419,6 +423,31 @@ def _three_year_cutoff() -> str:
         return today.replace(year=today.year - 3, day=28).isoformat()
 
 
+def write_repeated_404_alert(rd: dict) -> None:
+    """repeated-404 停轮报警落盘：供人工/外部脚本查看，不参与采集逻辑。"""
+    try:
+        summary = (rd.get("follow") or {}).get("summary") or {}
+        payload = {
+            "at": stamp(),
+            "round": rd.get("round"),
+            "started_at": rd.get("started_at"),
+            "finished_at": rd.get("finished_at"),
+            "not_found": summary.get("not_found"),
+            "delta": rd.get("delta"),
+            "message": (
+                "单轮内累计多条产品页返回 HTTP 404（找不到该基金产品）；"
+                "匿名访问同一 URL 为 200，疑似账号访问受限（非产品下架）。"
+                "已提前停轮、未写入空样本，循环退出，需人工核验账号状态后再启动。"
+            ),
+        }
+        ALERT_404.write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        log(f"报警文件已写入 {ALERT_404.name}")
+    except Exception as exc:                            # noqa: BLE001
+        log(f"报警文件写入失败（不影响停轮）: {type(exc).__name__}: {exc}")
+
+
 def write_round_report(rd: dict) -> None:
     """把本轮结果落成一份可直接阅读的总结报告。
 
@@ -458,7 +487,8 @@ def write_round_report(rd: dict) -> None:
         delta = rd.get("delta") or {}
         outcome = rd.get("outcome", "unknown")
         label = {"ok": "正常", "follow_blocked": "续采期被限流",
-                 "probe_blocked": "探测被限流"}.get(outcome, outcome)
+                 "probe_blocked": "探测被限流",
+                 "repeated_404": "重复 404 报警（已停轮）"}.get(outcome, outcome)
         done_total = after["success"] + after["empty"]
         pct = 100.0 * done_total / after["private_total"] if after["private_total"] else 0.0
         eta_all = pend / DAILY_CAPACITY
@@ -486,7 +516,13 @@ def write_round_report(rd: dict) -> None:
         else:
             lines.append("- 明细：本轮无入库记录")
         if outcome != "ok":
-            lines.append(f"- ⚠️ 异常：{label}，已按策略冷却后重试")
+            if outcome == "repeated_404":
+                lines.append(
+                    "- ⚠️ 报警：本轮累计多只产品页返回 404（疑似账号访问受限），"
+                    "已停轮、未写入空样本；循环已退出，需人工核验账号状态后再启动"
+                )
+            else:
+                lines.append(f"- ⚠️ 异常：{label}，已按策略冷却后重试")
 
         text = "\n".join(lines) + "\n"
         day_file = REPORTS / f"{datetime.now():%Y-%m-%d}.md"
@@ -576,6 +612,7 @@ def main() -> int:
     except Exception:                                   # noqa: BLE001
         pass
     consec_fail = 0
+    consec_zero = 0
     round_no = max([r.get("round") or 0 for r in state["rounds"]] + [0])
     exit_code = 0
 
@@ -655,6 +692,28 @@ def main() -> int:
             rd["pending_after"] = after["pending"]
             rd["finished_at"] = stamp()
 
+            probe_sum = s_probe.get("summary") or {}
+            follow_sum = s_follow.get("summary") or {}
+            rd["not_found"] = {
+                "probe": probe_sum.get("not_found", 0),
+                "follow": follow_sum.get("not_found", 0),
+            }
+            if probe_sum.get("repeated_404") or follow_sum.get("repeated_404"):
+                rd["outcome"] = "repeated_404"
+                state["rounds"].append(rd)
+                state["cumulative"] = after
+                state["stop_reason"] = "repeated_404_suspected_access_restricted"
+                log(
+                    f"⚠️ 报警：第 {round_no} 轮累计 "
+                    f"{rd['not_found']['probe'] + rd['not_found']['follow']} "
+                    "只产品页返回 HTTP 404（疑似账号访问受限，非产品下架）；"
+                    "已提前停轮、未写入空样本；循环退出，待人工核验账号状态后再启动"
+                )
+                write_state(state)
+                write_round_report(rd)
+                write_repeated_404_alert(rd)
+                break
+
             if s_follow["blocked"]:
                 rd["outcome"] = "follow_blocked"
                 consec_fail += 1
@@ -667,6 +726,20 @@ def main() -> int:
             state["cumulative"] = after
             write_state(state)
             write_round_report(rd)
+
+            # 零产出熔断：2026-12-15 18:27 起，7 只下架产品（详情页 404）被反复重试，
+            # 4 轮各耗时 22 秒却零成功零空，且 failed 增量只在第一轮出现，后续 delta 全 0，
+            # 原有的 blocked/连续失败判定全都不触发 → 循环"空转"1.5 小时无人察觉。
+            # 判据只看"本轮是否有任何终态进展（成功或空）"，连续 3 轮即停并写明原因。
+            if rd["delta"]["success"] == 0 and rd["delta"]["empty"] == 0:
+                consec_zero += 1
+                log(f"本轮零进展（连续 {consec_zero} 轮），待采 {rd['delta']['pending']:+d}")
+                if consec_zero >= ZERO_PROGRESS_LIMIT:
+                    state["stop_reason"] = f"zero_progress_{consec_zero}_times"
+                    log("连续零进展，整体退出（检查页面结构/下架样本）")
+                    break
+            else:
+                consec_zero = 0
 
             if rd["delta"]["success"] > 0 and postprocess_due(after["success"]):
                 postprocess(state)

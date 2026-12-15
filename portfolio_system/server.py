@@ -72,11 +72,17 @@ from .unified_universe import (
     suggest_instruments,
     universe_stats,
 )
+from .v2_domain import (
+    API_VERSION as V2_API_VERSION,
+    get_v2_instrument,
+    list_v2_instruments,
+    v2_universe_summary,
+)
 
 
 ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "static"
-APP_VERSION = "1.4.1"
+APP_VERSION = "2.0.0-dev.1"
 
 
 def rows_json(rows: list[sqlite3.Row]) -> list[dict]:
@@ -632,6 +638,91 @@ class Handler(BaseHTTPRequestHandler):
             return
         if parsed.path == "/api/meta":
             self.send_json(meta_payload())
+            return
+        if parsed.path == "/api/v4/universe":
+            query = parse_qs(parsed.query)
+            try:
+                self.send_json(
+                    list_v2_instruments(
+                        source_domain=(query.get("source_domain") or [""])[0],
+                        instrument_type=(
+                            query.get("instrument_type") or [""]
+                        )[0],
+                        asset_class=(query.get("asset_class") or [""])[0],
+                        strategy=(query.get("strategy") or [""])[0],
+                        quality=(query.get("quality") or [""])[0],
+                        price_basis=(query.get("price_basis") or [""])[0],
+                        q=(query.get("q") or [""])[0],
+                        page=int((query.get("page") or ["1"])[0]),
+                        size=int((query.get("size") or ["50"])[0]),
+                    )
+                )
+            except (TypeError, ValueError) as exc:
+                self.send_json(
+                    {
+                        "api_version": V2_API_VERSION,
+                        "error": str(exc),
+                    },
+                    400,
+                )
+            return
+        if parsed.path == "/api/v4/universe/summary":
+            self.send_json(v2_universe_summary())
+            return
+        if parsed.path.startswith("/api/v4/instruments/"):
+            parts = parsed.path.strip("/").split("/")
+            if len(parts) < 3:
+                self.send_json({"error": "缺少产品编号"}, 400)
+                return
+            instrument_id = unquote(parts[2])
+            try:
+                payload = get_v2_instrument(instrument_id)
+            except KeyError:
+                self.send_json(
+                    {"api_version": V2_API_VERSION, "error": "产品不存在"},
+                    404,
+                )
+                return
+            if len(parts) == 4 and parts[3] == "metrics":
+                instrument = payload["instrument"]
+                self.send_json(
+                    {
+                        "api_version": V2_API_VERSION,
+                        "instrument_id": instrument_id,
+                        "metric_version": instrument.get("metric_version"),
+                        "data_fingerprint": instrument.get("data_fingerprint"),
+                        "metrics": instrument.get("metrics") or {},
+                    }
+                )
+                return
+            if len(parts) == 4 and parts[3] == "series":
+                instrument = payload["instrument"]
+                self.send_json(
+                    {
+                        "api_version": V2_API_VERSION,
+                        "instrument_id": instrument_id,
+                        "series_access": "source_adapter_read_only",
+                        "descriptor": {
+                            "price_basis": instrument.get("price_basis"),
+                            "research_permission": instrument.get(
+                                "research_permission"
+                            ),
+                            "frequency_class": instrument.get(
+                                "frequency_class"
+                            ),
+                            "first_date": instrument.get("first_date"),
+                            "last_date": instrument.get("last_date"),
+                            "observation_count": instrument.get(
+                                "observation_count"
+                            ),
+                            "lookahead_safe": instrument.get(
+                                "lookahead_safe"
+                            ),
+                        },
+                    }
+                )
+                return
+            self.send_json(payload)
             return
         if parsed.path == "/api/v3/universe":
             self.send_json(universe_stats())

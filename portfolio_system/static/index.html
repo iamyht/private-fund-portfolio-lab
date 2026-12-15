@@ -205,6 +205,7 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 
   <nav class="tabs">
     <button class="tab on" data-page="overview">数据总览</button>
+    <button class="tab" data-page="data">数据中心</button>
     <button class="tab" data-page="screener">产品筛选</button>
     <button class="tab" data-page="candidate">候选池构建</button>
     <button class="tab" data-page="groups">多波动筛选</button>
@@ -241,6 +242,71 @@ input[type=range]{width:100%;accent-color:var(--accent)}
         <div><b>2. 联合分布</b><div class="help">全样本、最近 60 周、产品池压力代理周相关性，以及联合尾部、条件共跌和尾部提升倍数。</div></div>
         <div><b>3. 组合生存</b><div class="help">在权重上限、MDD、ES95、ES99 约束下搜索最大 CAGR，并比较风险平价和相关上升压力。</div></div>
       </div>
+    </div>
+  </section>
+
+  <section class="page" id="page-data">
+    <div class="panel pad">
+      <div class="toolbar">
+        <div>
+          <h2 style="margin:0">产品数据中心 V2</h2>
+          <div class="muted small" style="margin-top:5px">
+            公募、私募与 ETF 使用同一产品合同，但产品来源、产品形态、资产类别、策略、波动层和价格口径彼此独立。
+          </div>
+        </div>
+        <button class="btn small" id="btn-v2-refresh">刷新统一目录</button>
+      </div>
+      <div class="cards" id="v2DataCards" style="margin-top:14px"></div>
+      <div class="two" style="margin-top:14px">
+        <div class="field"><label>产品来源</label><select id="v2-source">
+          <option value="">全部来源</option>
+          <option value="public_fund">公募基金</option>
+          <option value="private_fund">私募基金</option>
+        </select></div>
+        <div class="field"><label>产品形态</label><select id="v2-type">
+          <option value="">全部形态</option>
+          <option value="exchange_etf">场内 ETF</option>
+          <option value="off_exchange_fund">场外公募</option>
+          <option value="private_fund">私募基金</option>
+        </select></div>
+      </div>
+      <div class="two">
+        <div class="field"><label>资产类别</label><select id="v2-asset">
+          <option value="">全部资产</option>
+          <option value="股票">股票</option><option value="债券">债券</option>
+          <option value="商品及衍生品">商品及衍生品</option><option value="多资产">多资产</option>
+          <option value="海外">海外</option><option value="其他">其他</option>
+        </select></div>
+        <div class="field"><label>数据质量</label><select id="v2-quality">
+          <option value="">全部质量</option><option value="A">A</option>
+          <option value="B">B</option><option value="C">C</option><option value="D">D</option>
+        </select></div>
+      </div>
+      <div class="field"><label>搜索名称 / 统一 ID / 公司 / 经理</label>
+        <div class="actions">
+          <input id="v2-query" style="min-width:260px" placeholder="输入关键词">
+          <button class="btn primary" id="btn-v2-query">查询</button>
+        </div>
+      </div>
+      <div class="toolbar" style="margin-top:12px">
+        <div><b id="v2Total">0</b> 只产品 <span class="muted small" id="v2Version"></span></div>
+        <div class="actions">
+          <button class="btn small" id="v2-prev" disabled>上一页</button>
+          <span class="muted small" id="v2-page">1 / 1</span>
+          <button class="btn small" id="v2-next" disabled>下一页</button>
+        </div>
+      </div>
+      <div class="tablewrap">
+        <table>
+          <thead><tr>
+            <th>产品</th><th>来源</th><th>形态</th><th>资产 / 策略</th>
+            <th>波动层</th><th>质量</th><th>价格口径 / 研究许可</th>
+            <th>样本区间</th><th class="num">观测</th>
+          </tr></thead>
+          <tbody id="v2Rows"><tr><td colspan="9" class="muted">正在加载统一产品目录…</td></tr></tbody>
+        </table>
+      </div>
+      <div class="notice" id="v2Notice"></div>
     </div>
   </section>
 
@@ -983,7 +1049,7 @@ const cls = x => +x > 0 ? "pos" : +x < 0 ? "neg" : "";
 const S = {meta:null, rows:[], page:1, size:30, total:0, selected:new Map(), analysis:null, solutions:null, detail:null,
   screeningPresets:[], screeningGroups:null, screeningRun:null, universeStats:null,
   candidatePools:[], candidateRun:null, candidateItems:null, candidatePage:1, candidateSize:100,
-  equalWeightSearch:null};
+  equalWeightSearch:null, v2Data:null, v2Page:1, v2Size:50};
 
 function toast(msg){
   const el=$("#toast"); el.textContent=msg; el.classList.add("on");
@@ -1001,6 +1067,7 @@ function switchPage(name){
   if(name==="lab") renderWeights();
   if(name==="candidate"&&!S.candidatePools.length) loadCandidatePools();
   if(name==="etf") loadEtfWorkspace();
+  if(name==="data"&&!S.v2Data) loadV2Universe();
 }
 document.querySelectorAll(".tab").forEach(x=>x.onclick=()=>switchPage(x.dataset.page));
 document.querySelectorAll("[data-guide-jump],[data-open-guide]").forEach(btn=>btn.onclick=()=>{
@@ -2084,6 +2151,85 @@ $("#btn-etf-walk").onclick=async()=>{
   }catch(e){$("#etfMessage").textContent=e.message;toast(e.message)}
   finally{btn.disabled=false;btn.innerHTML=old}
 };
+
+function v2SourceLabel(value){
+  return {public_fund:"公募基金",private_fund:"私募基金"}[value]||value||"—";
+}
+function v2TypeLabel(value){
+  return {exchange_etf:"场内 ETF",off_exchange_fund:"场外公募",private_fund:"私募基金"}[value]||value||"—";
+}
+function v2TierLabel(value){
+  return {low:"低波",mid:"中波",high:"高波",out_of_range:"超范围",pending:"待评估"}[value]||value||"—";
+}
+function v2PermissionLabel(value){
+  return {
+    NAV_RESEARCH:"净值研究",
+    RESEARCH_ONLY_NAV_PROXY:"仅净值研究（NAV proxy）",
+    BACKTEST_ELIGIBLE_PRICE:"价格回测（受限）",
+    EXECUTION_AWARE:"含执行约束",
+    UNAVAILABLE:"不可用于回测"
+  }[value]||value||"—";
+}
+async function loadV2Universe(reset){
+  if(reset)S.v2Page=1;
+  const p=new URLSearchParams({
+    source_domain:$("#v2-source").value,
+    instrument_type:$("#v2-type").value,
+    asset_class:$("#v2-asset").value,
+    quality:$("#v2-quality").value,
+    q:$("#v2-query").value.trim(),
+    page:String(S.v2Page),
+    size:String(S.v2Size)
+  });
+  try{
+    const data=await api("/api/v4/universe?"+p);
+    S.v2Data=data;
+    const counts=data.counts||{},source=counts.source_domain||{},types=counts.instrument_type||{},
+      tier=counts.volatility_tier||{},permission=counts.research_permission||{},basis=counts.price_basis||{};
+    const total=Object.values(source).reduce((a,b)=>a+Number(b||0),0);
+    const cards=[
+      ["统一产品目录",Number(total).toLocaleString(),""],
+      ["公募基金",Number(source.public_fund||0).toLocaleString(),""],
+      ["私募基金",Number(source.private_fund||0).toLocaleString(),""],
+      ["场内 ETF",Number(types.exchange_etf||0).toLocaleString(),""],
+      ["低 / 中 / 高波",`${tier.low||0} / ${tier.mid||0} / ${tier.high||0}`,""],
+      ["NAV proxy 研究级",Number(permission.RESEARCH_ONLY_NAV_PROXY||0).toLocaleString(),"warn"],
+      ["价格口径",Object.entries(basis).map(([k,v])=>`${k} ${v}`).join(" · ")||"—",""]
+    ];
+    $("#v2DataCards").innerHTML=cards.map(([k,v,c])=>
+      `<div class="card"><div class="k">${k}</div><div class="v ${c}">${v}</div></div>`
+    ).join("");
+    $("#v2Total").textContent=Number(data.total||0).toLocaleString();
+    $("#v2Version").textContent=`· ${data.contract_version||"—"}`;
+    const pages=Math.max(1,Math.ceil(data.total/data.size));
+    $("#v2-page").textContent=`${data.page} / ${pages}`;
+    $("#v2-prev").disabled=data.page<=1;
+    $("#v2-next").disabled=data.page*data.size>=data.total;
+    const rows=data.rows||[];
+    $("#v2Rows").innerHTML=rows.length?rows.map(r=>`<tr>
+      <td class="name">${esc(r.display_name)}<br><span class="muted small">${esc(r.instrument_id)} · ${esc(r.company||"公司未知")}</span></td>
+      <td>${esc(v2SourceLabel(r.source_domain))}</td>
+      <td><span class="pill">${esc(v2TypeLabel(r.instrument_type))}</span></td>
+      <td>${esc(r.asset_class||"—")}<br><span class="muted small">${esc(r.strategy_l1||r.strategy_l2||"—")}</span></td>
+      <td><span class="pill">${esc(v2TierLabel(r.volatility_tier))}</span></td>
+      <td><span class="pill ${["C","D"].includes(r.data_quality_grade)?"warn":""}">${esc(r.data_quality_grade||"—")}</span></td>
+      <td>${esc(r.price_basis||"—")}<br><span class="muted small ${r.lookahead_safe?"":"neg"}">${esc(v2PermissionLabel(r.research_permission))}${r.lookahead_safe?"":" · lookahead unsafe"}</span></td>
+      <td>${esc(r.first_date||"—")} ~ ${esc(r.last_date||"—")}</td>
+      <td class="num">${r.observation_count??"—"}</td>
+    </tr>`).join(""):'<tr><td colspan="9"><div class="empty">当前条件下没有统一产品</div></td></tr>';
+    $("#v2Notice").textContent=
+      "V2 统一目录仅投影既有目录与指标，不改写原始 NAV。ETF 的 adjusted_nav_proxy 只能用于净值风险研究；当前规模、成交额和折溢价快照标记为 lookahead unsafe，禁止进入历史 Walk-Forward。";
+  }catch(e){
+    toast(e.message);
+    $("#v2Rows").innerHTML=`<tr><td colspan="9"><div class="empty">${esc(e.message)}</div></td></tr>`;
+  }
+}
+$("#btn-v2-query").onclick=()=>loadV2Universe(true);
+$("#v2-query").onkeydown=e=>{if(e.key==="Enter")loadV2Universe(true)};
+$("#btn-v2-refresh").onclick=()=>{S.v2Data=null;loadV2Universe(true)};
+$("#v2-prev").onclick=()=>{if(S.v2Page>1){S.v2Page--;loadV2Universe(false)}};
+$("#v2-next").onclick=()=>{if(S.v2Data&&S.v2Page*S.v2Data.size<S.v2Data.total){S.v2Page++;loadV2Universe(false)}};
+
 async function boot(){
   try{
     S.meta=await api("/api/meta");

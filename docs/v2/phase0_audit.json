@@ -1,0 +1,568 @@
+{
+  "audit_version": "v2-phase0-1",
+  "generated_at": "2026-12-16T06:14:15+08:00",
+  "repository": {
+    "root": "D:\\mysw\\私募排排",
+    "branch": "main",
+    "commit": "195b888781ae4769c7c463ec231b56b17397e8f7",
+    "dirty_files": [
+      "M crawl_loop.py",
+      "M performance_history.py",
+      "M portfolio_system/integrate.py",
+      "M portfolio_system/server.py",
+      "M portfolio_system/static/index.html",
+      "M portfolio_system/tests/test_phase311_screening.py",
+      "M \"\\347\\247\\201\\345\\213\\237\\347\\273\\204\\345\\220\\210\\345\\210\\206\\346\\236\\220\\347\\263\\273\\347\\273\\237_\\344\\270\\200\\351\\224\\256\\345\\220\\257\\345\\212\\250.bat\"",
+      "?? docs/",
+      "?? portfolio_system/tests/test_v2_audit.py",
+      "?? portfolio_system/tests/test_v2_domain.py",
+      "?? portfolio_system/v2_audit.py",
+      "?? portfolio_system/v2_domain.py"
+    ]
+  },
+  "modules": [
+    {
+      "module": "__init__",
+      "path": "D:\\mysw\\私募排排\\portfolio_system\\__init__.py",
+      "lines": 2,
+      "size_bytes": 61,
+      "imports": []
+    },
+    {
+      "module": "analytics",
+      "path": "D:\\mysw\\私募排排\\portfolio_system\\analytics.py",
+      "lines": 2443,
+      "size_bytes": 91308,
+      "imports": [
+        "correlation_engine",
+        "integrate",
+        "market_data_engine",
+        "migrations",
+        "unified_universe"
+      ]
+    },
+    {
+      "module": "candidate_pool",
+      "path": "D:\\mysw\\私募排排\\portfolio_system\\candidate_pool.py",
+      "lines": 1013,
+      "size_bytes": 35507,
+      "imports": [
+        "integrate",
+        "migrations"
+      ]
+    },
+    {
+      "module": "correlation_engine",
+      "path": "D:\\mysw\\私募排排\\portfolio_system\\correlation_engine.py",
+      "lines": 192,
+      "size_bytes": 6955,
+      "imports": []
+    },
+    {
+      "module": "equal_weight_search",
+      "path": "D:\\mysw\\私募排排\\portfolio_system\\equal_weight_search.py",
+      "lines": 980,
+      "size_bytes": 33962,
+      "imports": [
+        "candidate_pool",
+        "integrate",
+        "migrations",
+        "unified_universe"
+      ]
+    },
+    {
+      "module": "etf_data",
+      "path": "D:\\mysw\\私募排排\\portfolio_system\\etf_data.py",
+      "lines": 449,
+      "size_bytes": 17816,
+      "imports": [
+        "integrate",
+        "migrations"
+      ]
+    },
+    {
+      "module": "etf_portfolio",
+      "path": "D:\\mysw\\私募排排\\portfolio_system\\etf_portfolio.py",
+      "lines": 1361,
+      "size_bytes": 48966,
+      "imports": [
+        "analytics",
+        "integrate",
+        "migrations"
+      ]
+    },
+    {
+      "module": "integrate",
+      "path": "D:\\mysw\\私募排排\\portfolio_system\\integrate.py",
+      "lines": 960,
+      "size_bytes": 34488,
+      "imports": []
+    },
+    {
+      "module": "market_data_engine",
+      "path": "D:\\mysw\\私募排排\\portfolio_system\\market_data_engine.py",
+      "lines": 425,
+      "size_bytes": 14424,
+      "imports": [
+        "integrate",
+        "migrations"
+      ]
+    },
+    {
+      "module": "migrations",
+      "path": "D:\\mysw\\私募排排\\portfolio_system\\migrations.py",
+      "lines": 865,
+      "size_bytes": 28967,
+      "imports": [
+        "analytics"
+      ]
+    },
+    {
+      "module": "mixed_poc",
+      "path": "D:\\mysw\\私募排排\\portfolio_system\\mixed_poc.py",
+      "lines": 1476,
+      "size_bytes": 49760,
+      "imports": [
+        "analytics",
+        "integrate"
+      ]
+    },
+    {
+      "module": "screening_engine",
+      "path": "D:\\mysw\\私募排排\\portfolio_system\\screening_engine.py",
+      "lines": 947,
+      "size_bytes": 31132,
+      "imports": [
+        "analytics",
+        "integrate",
+        "migrations"
+      ]
+    },
+    {
+      "module": "server",
+      "path": "D:\\mysw\\私募排排\\portfolio_system\\server.py",
+      "lines": 1393,
+      "size_bytes": 55007,
+      "imports": [
+        "analytics",
+        "candidate_pool",
+        "equal_weight_search",
+        "etf_portfolio",
+        "integrate",
+        "market_data_engine",
+        "migrations",
+        "screening_engine",
+        "unified_universe",
+        "v2_domain",
+        "walk_forward"
+      ]
+    },
+    {
+      "module": "unified_universe",
+      "path": "D:\\mysw\\私募排排\\portfolio_system\\unified_universe.py",
+      "lines": 1203,
+      "size_bytes": 39033,
+      "imports": [
+        "analytics",
+        "integrate",
+        "migrations",
+        "mixed_poc"
+      ]
+    },
+    {
+      "module": "v2_audit",
+      "path": "D:\\mysw\\私募排排\\portfolio_system\\v2_audit.py",
+      "lines": 308,
+      "size_bytes": 9883,
+      "imports": [
+        "integrate"
+      ]
+    },
+    {
+      "module": "v2_domain",
+      "path": "D:\\mysw\\私募排排\\portfolio_system\\v2_domain.py",
+      "lines": 590,
+      "size_bytes": 21781,
+      "imports": [
+        "integrate"
+      ]
+    },
+    {
+      "module": "walk_forward",
+      "path": "D:\\mysw\\私募排排\\portfolio_system\\walk_forward.py",
+      "lines": 273,
+      "size_bytes": 9625,
+      "imports": [
+        "analytics",
+        "integrate",
+        "migrations"
+      ]
+    }
+  ],
+  "dependency_edges": [
+    {
+      "from": "analytics",
+      "to": "correlation_engine"
+    },
+    {
+      "from": "analytics",
+      "to": "integrate"
+    },
+    {
+      "from": "analytics",
+      "to": "market_data_engine"
+    },
+    {
+      "from": "analytics",
+      "to": "migrations"
+    },
+    {
+      "from": "analytics",
+      "to": "unified_universe"
+    },
+    {
+      "from": "candidate_pool",
+      "to": "integrate"
+    },
+    {
+      "from": "candidate_pool",
+      "to": "migrations"
+    },
+    {
+      "from": "equal_weight_search",
+      "to": "candidate_pool"
+    },
+    {
+      "from": "equal_weight_search",
+      "to": "integrate"
+    },
+    {
+      "from": "equal_weight_search",
+      "to": "migrations"
+    },
+    {
+      "from": "equal_weight_search",
+      "to": "unified_universe"
+    },
+    {
+      "from": "etf_data",
+      "to": "integrate"
+    },
+    {
+      "from": "etf_data",
+      "to": "migrations"
+    },
+    {
+      "from": "etf_portfolio",
+      "to": "analytics"
+    },
+    {
+      "from": "etf_portfolio",
+      "to": "integrate"
+    },
+    {
+      "from": "etf_portfolio",
+      "to": "migrations"
+    },
+    {
+      "from": "market_data_engine",
+      "to": "integrate"
+    },
+    {
+      "from": "market_data_engine",
+      "to": "migrations"
+    },
+    {
+      "from": "migrations",
+      "to": "analytics"
+    },
+    {
+      "from": "mixed_poc",
+      "to": "analytics"
+    },
+    {
+      "from": "mixed_poc",
+      "to": "integrate"
+    },
+    {
+      "from": "screening_engine",
+      "to": "analytics"
+    },
+    {
+      "from": "screening_engine",
+      "to": "integrate"
+    },
+    {
+      "from": "screening_engine",
+      "to": "migrations"
+    },
+    {
+      "from": "server",
+      "to": "analytics"
+    },
+    {
+      "from": "server",
+      "to": "candidate_pool"
+    },
+    {
+      "from": "server",
+      "to": "equal_weight_search"
+    },
+    {
+      "from": "server",
+      "to": "etf_portfolio"
+    },
+    {
+      "from": "server",
+      "to": "integrate"
+    },
+    {
+      "from": "server",
+      "to": "market_data_engine"
+    },
+    {
+      "from": "server",
+      "to": "migrations"
+    },
+    {
+      "from": "server",
+      "to": "screening_engine"
+    },
+    {
+      "from": "server",
+      "to": "unified_universe"
+    },
+    {
+      "from": "server",
+      "to": "v2_domain"
+    },
+    {
+      "from": "server",
+      "to": "walk_forward"
+    },
+    {
+      "from": "unified_universe",
+      "to": "analytics"
+    },
+    {
+      "from": "unified_universe",
+      "to": "integrate"
+    },
+    {
+      "from": "unified_universe",
+      "to": "migrations"
+    },
+    {
+      "from": "unified_universe",
+      "to": "mixed_poc"
+    },
+    {
+      "from": "v2_audit",
+      "to": "integrate"
+    },
+    {
+      "from": "v2_domain",
+      "to": "integrate"
+    },
+    {
+      "from": "walk_forward",
+      "to": "analytics"
+    },
+    {
+      "from": "walk_forward",
+      "to": "integrate"
+    },
+    {
+      "from": "walk_forward",
+      "to": "migrations"
+    }
+  ],
+  "api_routes": [
+    "/api/analyze",
+    "/api/candidate-pools",
+    "/api/candidate-pools/",
+    "/api/candidate-pools/build",
+    "/api/equal-weight-searches",
+    "/api/equal-weight-searches/",
+    "/api/etf/catalog",
+    "/api/etf/pools",
+    "/api/etf/pools/",
+    "/api/etf/pools/build",
+    "/api/etf/portfolio/analyze",
+    "/api/etf/rotation",
+    "/api/etf/searches",
+    "/api/etf/summary",
+    "/api/etf/walk-forward",
+    "/api/health",
+    "/api/meta",
+    "/api/optimize",
+    "/api/portfolio/runs",
+    "/api/portfolio/runs/",
+    "/api/product/",
+    "/api/products",
+    "/api/screening/compare-groups",
+    "/api/screening/export",
+    "/api/screening/group-candidates",
+    "/api/screening/groups",
+    "/api/screening/presets",
+    "/api/screening/results",
+    "/api/screening/run",
+    "/api/screening/run-all",
+    "/api/suggestions",
+    "/api/v2/correlation",
+    "/api/v2/market/series",
+    "/api/v2/market/series/detail",
+    "/api/v2/portfolio/analyze",
+    "/api/v2/portfolio/optimize",
+    "/api/v2/product/",
+    "/api/v3/portfolio/analyze",
+    "/api/v3/portfolio/optimize",
+    "/api/v3/universe",
+    "/api/v4/instruments/",
+    "/api/v4/universe",
+    "/api/v4/universe/summary",
+    "/api/walk-forward"
+  ],
+  "database": {
+    "exists": true,
+    "path": "D:\\mysw\\私募排排\\data\\portfolio_system\\private_fund_analysis.db",
+    "size_bytes": 1107083264,
+    "modified_at": "2026-12-16T06:14:04+08:00",
+    "schema_version": 12,
+    "user_version": 12,
+    "index_count": 57,
+    "table_count": 48,
+    "counts": {
+      "candidate_pool_groups": 103,
+      "candidate_pool_items": 33053,
+      "candidate_pool_runs": 1,
+      "canonical_keys": 20797,
+      "data_quality_events": 0,
+      "equal_weight_searches": 1,
+      "equal_weight_solutions": 20,
+      "etf_candidate_pool_items": 0,
+      "etf_candidate_pool_runs": 0,
+      "etf_catalog": 2052,
+      "etf_equal_weight_searches": 0,
+      "etf_import_runs": 1,
+      "etf_liquidity_snapshot": 1684,
+      "etf_metric_snapshot": 1613,
+      "etf_portfolio_runs": 0,
+      "etf_price_daily": 1496060,
+      "etf_rotation_runs": 0,
+      "etf_walk_forward_runs": 0,
+      "instrument_catalog": 36881,
+      "instrument_metric_snapshot": 33053,
+      "market_import_runs": 10,
+      "market_proxy": 493,
+      "market_proxy_previous": 0,
+      "market_regimes": 1579,
+      "market_series": 49241,
+      "market_series_catalog": 10,
+      "metric_runs": 27,
+      "migration_log": 11,
+      "nav_history": 2855958,
+      "portfolio_group_links": 0,
+      "portfolio_runs": 6,
+      "portfolio_weights": 155,
+      "product_metrics": 6259,
+      "product_metrics_previous": 0,
+      "product_metrics_v2": 6259,
+      "products": 8568,
+      "schema_version": 12,
+      "screening_groups": 77586,
+      "screening_presets": 3,
+      "screening_results": 18341,
+      "screening_runs": 15,
+      "series_catalog": 9553,
+      "source_products": 9725,
+      "source_stats": 4,
+      "unified_import_runs": 2,
+      "unified_source_registry": 2,
+      "walk_forward_folds": 8,
+      "walk_forward_runs": 2
+    }
+  },
+  "preserved_extension_tables": [
+    "schema_version",
+    "migration_log",
+    "metric_runs",
+    "data_quality_events",
+    "market_series",
+    "market_series_catalog",
+    "market_import_runs",
+    "market_regimes",
+    "portfolio_runs",
+    "portfolio_weights",
+    "walk_forward_runs",
+    "walk_forward_folds",
+    "screening_presets",
+    "screening_runs",
+    "screening_results",
+    "screening_groups",
+    "portfolio_group_links",
+    "unified_source_registry",
+    "instrument_catalog",
+    "instrument_metric_snapshot",
+    "unified_import_runs",
+    "candidate_pool_runs",
+    "candidate_pool_groups",
+    "candidate_pool_items",
+    "equal_weight_searches",
+    "equal_weight_solutions",
+    "etf_catalog",
+    "etf_price_daily",
+    "etf_liquidity_snapshot",
+    "etf_import_runs",
+    "etf_metric_snapshot",
+    "etf_candidate_pool_runs",
+    "etf_candidate_pool_items",
+    "etf_equal_weight_searches",
+    "etf_walk_forward_runs",
+    "etf_portfolio_runs",
+    "etf_rotation_runs"
+  ],
+  "compatibility_map": [
+    {
+      "existing": "unified_universe.py",
+      "target": "Identity Catalog / Application"
+    },
+    {
+      "existing": "instrument_catalog",
+      "target": "Unified Catalog"
+    },
+    {
+      "existing": "instrument_metric_snapshot",
+      "target": "Metric Snapshots"
+    },
+    {
+      "existing": "screening_engine.py",
+      "target": "Screening Engine"
+    },
+    {
+      "existing": "candidate_pool.py",
+      "target": "Candidate Pool Engine"
+    },
+    {
+      "existing": "equal_weight_search.py",
+      "target": "Equal-weight Baseline Search"
+    },
+    {
+      "existing": "etf_data.py / etf_portfolio.py",
+      "target": "ETF Adapter / Analytics"
+    },
+    {
+      "existing": "walk_forward.py",
+      "target": "Validation Engine"
+    },
+    {
+      "existing": "analytics.py",
+      "target": "Shared Returns / Risk / Portfolio Analytics"
+    },
+    {
+      "existing": "static/index.html",
+      "target": "Presentation"
+    }
+  ],
+  "risks": []
+}
