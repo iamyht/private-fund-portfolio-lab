@@ -866,6 +866,8 @@ def preserve_extension_tables(
         return []
     conn.execute("ATTACH DATABASE ? AS previous", (str(source_db),))
     copied = []
+    index_sql: list[tuple[str, str]] = []
+    trigger_sql: list[tuple[str, str]] = []
     try:
         existing = {
             row[0]
@@ -898,6 +900,50 @@ def preserve_extension_tables(
                 """
             )
             copied.append(table)
+            index_sql.extend(
+                (row[0], row[1])
+                for row in conn.execute(
+                    """
+                    SELECT name,sql FROM previous.sqlite_master
+                    WHERE type='index' AND tbl_name=? AND sql IS NOT NULL
+                    ORDER BY name
+                    """,
+                    (table,),
+                ).fetchall()
+            )
+            trigger_sql.extend(
+                (row[0], row[1])
+                for row in conn.execute(
+                    """
+                    SELECT name,sql FROM previous.sqlite_master
+                    WHERE type='trigger' AND tbl_name=? AND sql IS NOT NULL
+                    ORDER BY name
+                    """,
+                    (table,),
+                ).fetchall()
+            )
+        existing_indexes = {
+            row[0]
+            for row in conn.execute(
+                "SELECT name FROM main.sqlite_master WHERE type='index'"
+            ).fetchall()
+        }
+        for name, sql in index_sql:
+            if name in existing_indexes:
+                continue
+            conn.execute(sql)
+            existing_indexes.add(name)
+        existing_triggers = {
+            row[0]
+            for row in conn.execute(
+                "SELECT name FROM main.sqlite_master WHERE type='trigger'"
+            ).fetchall()
+        }
+        for name, sql in trigger_sql:
+            if name in existing_triggers:
+                continue
+            conn.execute(sql)
+            existing_triggers.add(name)
         conn.commit()
     finally:
         conn.execute("DETACH DATABASE previous")

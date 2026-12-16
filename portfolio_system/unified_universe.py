@@ -24,11 +24,18 @@ from .analytics import (
     drawdown_details,
     interval_metrics,
     series_metrics,
-    weekly_returns,
 )
 from .integrate import OUT_DB
 from .migrations import CURRENT_SCHEMA_VERSION, ensure_schema
 from .mixed_poc import fund_family_key
+from .time_availability import (
+    filter_observations_as_of,
+    normalize_as_of_date,
+    normalize_policy,
+    private_nav_observations,
+    public_nav_observations,
+    weekly_return_frame,
+)
 
 
 PUBLIC = "public"
@@ -700,29 +707,69 @@ def _source_paths(private_db: Path) -> dict[str, Path]:
         conn.close()
 
 
-def load_raw_series(
+def _public_nav_columns(conn: sqlite3.Connection) -> set[str]:
+    return {
+        row[1]
+        for row in conn.execute("PRAGMA table_info(fund_nav)").fetchall()
+    }
+
+
+def _load_source_observations(
     global_id: str,
-    private_db: Path = DEFAULT_PRIVATE_DB,
-) -> pd.Series:
+    private_db: Path,
+    policy,
+) -> tuple[pd.DataFrame, dict[str, Any]]:
     catalog = _catalog_row(private_db, global_id)
     if catalog is None:
         raise KeyError(global_id)
     paths = _source_paths(private_db)
     asset_class = catalog["asset_class"]
     source_id = catalog["source_id"]
+    warnings: list[str] = []
     if asset_class == PUBLIC:
         source = connect_public(paths[PUBLIC])
         try:
-            rows = source.execute(
-                """
-                SELECT date,COALESCE(adj_nav,nav) adjusted_nav
-                FROM fund_nav WHERE fund_id=? AND COALESCE(adj_nav,nav)>0
-                ORDER BY date
-                """,
-                (source_id,),
-            ).fetchall()
+            has_information_date = (
+                "information_date" in _public_nav_columns(source)
+            )
+            if has_information_date:
+                rows = source.execute(
+                    """
+                    SELECT date,COALESCE(adj_nav,nav) adjusted_nav,
+                           information_date
+                    FROM fund_nav
+                    WHERE fund_id=? AND COALESCE(adj_nav,nav)>0
+                    ORDER BY date
+                    """,
+                    (source_id,),
+                ).fetchall()
+            else:
+                warnings.append("fund_nav.information_date_missing")
+                rows = source.execute(
+                    """
+                    SELECT date,COALESCE(adj_nav,nav) adjusted_nav
+                    FROM fund_nav
+                    WHERE fund_id=? AND COALESCE(adj_nav,nav)>0
+                    ORDER BY date
+                    """,
+                    (source_id,),
+                ).fetchall()
         finally:
             source.close()
+        observations = public_nav_observations(
+            [row["date"] for row in rows],
+            [row["adjusted_nav"] for row in rows],
+            (
+                [row["information_date"] for row in rows]
+                if has_information_date
+                else None
+            ),
+            policy,
+        )
+        source_meta = {
+            "availability_source": "fund_nav.information_date",
+            "information_date_column_present": has_information_date,
+        }
     elif asset_class == PRIVATE:
         source = connect_private(paths[PRIVATE])
         try:
@@ -740,34 +787,156 @@ def load_raw_series(
             ).fetchall()
         finally:
             source.close()
+        observations = private_nav_observations(
+            [row["nav_date"] for row in rows],
+            [row["adj_nav"] for row in rows],
+            policy,
+        )
+        warnings.append(
+            "private_availability_from_policy_not_publication_confirmed"
+        )
+        source_meta = {
+            "availability_source": "availability_policy",
+            "information_date_column_present": False,
+        }
     else:
         raise ValueError(asset_class)
-    if asset_class == PUBLIC:
-        return _series_from_rows(
-            [(row["date"], row["adjusted_nav"]) for row in rows]
-        )
-    return _series_from_rows(
-        [(row["nav_date"], row["adj_nav"]) for row in rows]
+    observations = (
+        observations.sort_values("observation_date")
+        .drop_duplicates("observation_date", keep="last")
+        .reset_index(drop=True)
     )
+    metadata = {
+        "instrument_id": global_id,
+        "asset_class": asset_class,
+        "source_id": source_id,
+        "availability_contract_version": policy.version,
+        "availability_policy": policy.to_dict(),
+        **source_meta,
+        "warnings": warnings,
+    }
+    return observations, metadata
+
+
+def load_raw_series_with_availability(
+    global_id: str,
+    private_db: Path = DEFAULT_PRIVATE_DB,
+    as_of_date: Any = None,
+    availability_policy: Any = None,
+) -> dict[str, Any]:
+    """Load one raw NAV series plus its availability metadata.
+
+    ``as_of_date`` is inclusive and filters on ``available_at``.  The original
+    source NAV table is never changed; all filtering happens in this adapter.
+    """
+    policy = normalize_policy(availability_policy)
+    cutoff = normalize_as_of_date(as_of_date)
+    observations, metadata = _load_source_observations(
+        global_id, private_db, policy
+    )
+    visible = (
+        filter_observations_as_of(observations, cutoff)
+        if cutoff is not None
+        else observations.copy()
+    )
+    metadata = {
+        **metadata,
+        "as_of_date": (
+            cutoff.strftime("%Y-%m-%d") if cutoff is not None else None
+        ),
+        "observations_total": int(len(observations)),
+        "observations_available": int(len(visible)),
+        "availability_confidence": (
+            visible["availability_confidence"]
+            .value_counts()
+            .to_dict()
+            if len(visible)
+            else {}
+        ),
+        "lookahead_safe": (
+            bool(visible["lookahead_safe"].all())
+            if len(visible)
+            else False
+        ),
+    }
+    if cutoff is not None:
+        metadata["warnings"] = [
+            *metadata["warnings"],
+            *(
+                ["as_of_filtered_observations"]
+                if len(visible) < len(observations)
+                else []
+            ),
+        ]
+    series = (
+        visible.set_index("observation_date")["value"]
+        .astype(float)
+        .sort_index()
+        if len(visible)
+        else pd.Series(dtype=float)
+    )
+    if len(series):
+        series.index.name = "date"
+    return {
+        "instrument_id": global_id,
+        "series": series,
+        "observations": visible,
+        "metadata": metadata,
+    }
+
+
+def load_raw_series(
+    global_id: str,
+    private_db: Path = DEFAULT_PRIVATE_DB,
+    as_of_date: Any = None,
+    availability_policy: Any = None,
+) -> pd.Series:
+    return load_raw_series_with_availability(
+        global_id,
+        private_db=private_db,
+        as_of_date=as_of_date,
+        availability_policy=availability_policy,
+    )["series"]
 
 
 def load_weekly_returns(
     global_ids: list[str],
     private_db: Path = DEFAULT_PRIVATE_DB,
-) -> pd.DataFrame:
-    output = {}
+    as_of_date: Any = None,
+    availability_policy: Any = None,
+    return_metadata: bool = False,
+) -> pd.DataFrame | tuple[pd.DataFrame, dict[str, Any]]:
+    policy = normalize_policy(availability_policy)
+    output: dict[str, pd.Series] = {}
+    metadata: dict[str, Any] = {}
     for global_id in global_ids:
         try:
-            series = load_raw_series(global_id, private_db)
+            payload = load_raw_series_with_availability(
+                global_id,
+                private_db=private_db,
+                as_of_date=as_of_date,
+                availability_policy=policy,
+            )
         except KeyError:
             continue
-        returns = weekly_returns(series)
+        returns, availability = weekly_return_frame(
+            payload["observations"],
+            as_of_date=as_of_date,
+        )
         if len(returns) >= 8:
             output[global_id] = returns
-    return (
+            metadata[global_id] = {
+                "source": payload["metadata"],
+                "weekly": availability,
+            }
+    frame = (
         pd.concat(output, axis=1, sort=False).sort_index()
-        if output else pd.DataFrame()
+        if output
+        else pd.DataFrame()
     )
+    if return_metadata:
+        return frame, metadata
+    return frame
 
 
 def query_instruments(

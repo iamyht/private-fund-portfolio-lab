@@ -24,8 +24,15 @@ from .market_data_engine import (
     INDEPENDENT_STRESS_SERIES,
     market_weekly_frame,
     refresh_independent_market_regimes,
+    trailing_stress_labels,
 )
 from .migrations import CURRENT_SCHEMA_VERSION, ensure_schema
+from .time_availability import (
+    normalize_as_of_date,
+    normalize_policy,
+    private_nav_observations,
+    weekly_return_frame,
+)
 
 
 WEEKS = 52.0
@@ -1070,17 +1077,13 @@ def compute_metrics() -> None:
         proxy = valid.mean(axis=1).dropna()
         market_rows = []
         if not proxy.empty:
-            threshold = float(
-                np.quantile(
-                    proxy.to_numpy(),
-                    0.20,
-                    method=config.quantile_method,
-                )
-            )
-            for trade_date, value in proxy.items():
+            proxy_regime = trailing_stress_labels(proxy)
+            for trade_date, item in proxy_regime.iterrows():
                 market_rows.append((
-                    str(trade_date.date()), float(value), int(counts.loc[trade_date]),
-                    "stress" if value <= threshold else "normal",
+                    str(trade_date.date()),
+                    float(item["value"]),
+                    int(counts.loc[trade_date]),
+                    str(item["regime"]),
                 ))
             conn.executemany(
                 "INSERT INTO market_proxy_stage VALUES(?,?,?,?)", market_rows
@@ -1180,15 +1183,25 @@ def compute_metrics() -> None:
         conn.close()
 
 
-def primary_weekly_returns(ids: list[str]) -> pd.DataFrame:
+def primary_weekly_returns(
+    ids: list[str],
+    as_of_date: object = None,
+    availability_policy: object = None,
+) -> pd.DataFrame:
     if not ids:
         return pd.DataFrame()
+    policy = normalize_policy(availability_policy)
+    cutoff = normalize_as_of_date(as_of_date)
     conn = connect()
     if _table_exists(conn, "instrument_catalog"):
         conn.close()
         from .unified_universe import load_weekly_returns
 
-        unified = load_weekly_returns(ids)
+        unified = load_weekly_returns(
+            ids,
+            as_of_date=cutoff,
+            availability_policy=policy,
+        )
         if not unified.empty:
             return unified
         conn = connect()
@@ -1212,7 +1225,18 @@ def primary_weekly_returns(ids: list[str]) -> pd.DataFrame:
     conn.close()
     series = {}
     for canonical_id, values in grouped.items():
-        returns = weekly_returns(_series_from_rows(values))
+        if cutoff is None:
+            returns = weekly_returns(_series_from_rows(values))
+        else:
+            observations = private_nav_observations(
+                [value[0] for value in values],
+                [value[1] for value in values],
+                policy,
+            )
+            returns, _ = weekly_return_frame(
+                observations,
+                as_of_date=cutoff,
+            )
         if len(returns) >= 8:
             series[canonical_id] = returns
     return pd.concat(series.values(), axis=1, keys=series.keys()) if series else pd.DataFrame()

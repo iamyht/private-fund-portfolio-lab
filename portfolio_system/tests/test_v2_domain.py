@@ -138,6 +138,11 @@ class V2DomainTests(unittest.TestCase):
         self.assertEqual(private["asset_class"], "股票")
         self.assertEqual(private["volatility_tier"], "low")
         self.assertEqual(private["research_permission"], "NAV_RESEARCH")
+        self.assertFalse(private["lookahead_safe"])
+        self.assertEqual(
+            private["lookahead_safe_fields"],
+            ["availability_policy:observation_date"],
+        )
 
         bond = rows["OF000002"]
         self.assertEqual(bond["source_domain"], "public_fund")

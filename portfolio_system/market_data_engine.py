@@ -20,6 +20,13 @@ import pandas as pd
 
 from .integrate import OUT_DB
 from .migrations import ensure_schema
+from .time_availability import (
+    market_series_availability,
+    market_series_observations,
+    normalize_as_of_date,
+    normalize_policy,
+    weekly_return_frame,
+)
 
 
 DEFAULT_SOURCE = Path(r"D:\mysw\大类资产组合\asset_allocation.db")
@@ -267,17 +274,32 @@ def market_summary(target_db: Path = OUT_DB) -> dict:
         """
     ).fetchall()
     target.close()
+    series = []
+    for row in rows:
+        payload = dict(row)
+        payload.update(
+            market_series_availability(
+                row,
+                first_observation_date=row["first_date"],
+            )
+        )
+        series.append(payload)
     return {
         "series_count": len(rows),
-        "series": [dict(row) for row in rows],
+        "series": series,
     }
 
 
 def market_weekly_frame(
     target_db: Path = OUT_DB,
     series_ids: Iterable[str] | None = None,
+    as_of_date: object = None,
+    availability_policy: object = None,
 ) -> pd.DataFrame:
+    policy = normalize_policy(availability_policy)
+    cutoff = normalize_as_of_date(as_of_date)
     conn = sqlite3.connect(target_db)
+    conn.row_factory = sqlite3.Row
     try:
         params: list[str] = []
         clause = ""
@@ -297,22 +319,70 @@ def market_weekly_frame(
             conn,
             params=params,
         )
+        catalog = {
+            row["series_id"]: dict(row)
+            for row in conn.execute(
+                "SELECT * FROM market_series_catalog"
+            ).fetchall()
+        }
     finally:
         conn.close()
     if frame.empty:
         return pd.DataFrame()
     frame["trade_date"] = pd.to_datetime(frame["trade_date"], errors="coerce")
     frame = frame.dropna(subset=["trade_date", "close_value"])
-    close = frame.pivot_table(
-        index="trade_date",
-        columns="series_id",
-        values="close_value",
-        aggfunc="last",
-    ).sort_index()
-    weekly = close.resample("W-FRI").last()
-    return weekly.pct_change(fill_method=None).replace(
-        [np.inf, -np.inf], np.nan
-    ).dropna(how="all")
+    returns: dict[str, pd.Series] = {}
+    for series_id, group in frame.groupby("series_id", sort=True):
+        observations, _ = market_series_observations(
+            group["trade_date"].tolist(),
+            group["close_value"].tolist(),
+            catalog.get(series_id),
+            as_of_date=cutoff,
+            policy=policy,
+        )
+        if observations.empty:
+            continue
+        weekly_returns, _ = weekly_return_frame(
+            observations,
+            as_of_date=cutoff,
+        )
+        if not weekly_returns.empty:
+            returns[str(series_id)] = weekly_returns
+    if not returns:
+        return pd.DataFrame()
+    return pd.concat(returns, axis=1, sort=False).sort_index().dropna(how="all")
+
+
+def trailing_stress_labels(
+    values: pd.Series,
+    *,
+    lookback_weeks: int = 104,
+    min_periods: int = 52,
+    quantile: float = 0.20,
+) -> pd.DataFrame:
+    """Classify weekly returns using only information known up to each date."""
+    series = pd.Series(values).dropna().astype(float).sort_index()
+    if series.empty:
+        return pd.DataFrame(
+            columns=["value", "threshold", "warmup", "regime"]
+        )
+    threshold = (
+        series.shift(1)
+        .rolling(lookback_weeks, min_periods=min_periods)
+        .quantile(quantile, interpolation="linear")
+    )
+    frame = pd.DataFrame({"value": series, "threshold": threshold})
+    frame["warmup"] = frame["threshold"].isna()
+    frame["regime"] = np.where(
+        frame["warmup"],
+        "normal",
+        np.where(
+            frame["value"] <= frame["threshold"],
+            "stress",
+            "normal",
+        ),
+    )
+    return frame
 
 
 def refresh_independent_market_regimes(
@@ -320,7 +390,11 @@ def refresh_independent_market_regimes(
     series_id: str = INDEPENDENT_STRESS_SERIES,
     metric_version: str = "1.4.0",
     method: str = INDEPENDENT_STRESS_METHOD,
+    as_of_date: object = None,
+    availability_policy: object = None,
 ) -> dict:
+    policy = normalize_policy(availability_policy)
+    cutoff = normalize_as_of_date(as_of_date)
     frame = pd.read_sql_query(
         """
         SELECT trade_date,close_value
@@ -331,26 +405,51 @@ def refresh_independent_market_regimes(
         conn,
         params=(series_id,),
     )
+    catalog_row = conn.execute(
+        """
+        SELECT series_id,publish_date,first_available_date
+        FROM market_series_catalog WHERE series_id=?
+        """,
+        (series_id,),
+    ).fetchone()
+    catalog = (
+        {
+            "series_id": catalog_row[0],
+            "publish_date": catalog_row[1],
+            "first_available_date": catalog_row[2],
+        }
+        if catalog_row is not None
+        else None
+    )
     if frame.empty:
         return {"status": "empty", "method": method, "rows": 0}
     frame["trade_date"] = pd.to_datetime(frame["trade_date"], errors="coerce")
     frame = frame.dropna(subset=["trade_date", "close_value"])
-    close = frame.set_index("trade_date")["close_value"].astype(float)
-    weekly_return = close.resample("W-FRI").last().pct_change(fill_method=None)
-    threshold = (
-        weekly_return.shift(1)
-        .rolling(104, min_periods=52)
-        .quantile(0.20, interpolation="linear")
+    observations, availability = market_series_observations(
+        frame["trade_date"].tolist(),
+        frame["close_value"].tolist(),
+        catalog,
+        as_of_date=cutoff,
+        policy=policy,
     )
+    if observations.empty:
+        return {
+            "status": "empty",
+            "method": method,
+            "rows": 0,
+            "availability": availability,
+        }
+    weekly_return, _ = weekly_return_frame(
+        observations,
+        as_of_date=cutoff,
+    )
+    regime_frame = trailing_stress_labels(weekly_return)
     rows = []
-    for trade_date, value in weekly_return.dropna().items():
-        limit = threshold.loc[trade_date]
-        warmup = bool(pd.isna(limit))
-        regime = (
-            "normal"
-            if warmup
-            else ("stress" if value <= float(limit) else "normal")
-        )
+    for trade_date, item in regime_frame.iterrows():
+        value = float(item["value"])
+        limit = item["threshold"]
+        warmup = bool(item["warmup"])
+        regime = str(item["regime"])
         rows.append((
             trade_date.strftime("%Y-%m-%d"),
             method,
@@ -367,6 +466,19 @@ def refresh_independent_market_regimes(
                     "lookback_weeks": 104,
                     "minimum_history_weeks": 52,
                     "warmup": warmup,
+                    "available_from": availability["available_from"],
+                    "publish_date": availability["publish_date"],
+                    "first_available_date": availability[
+                        "first_available_date"
+                    ],
+                    "availability_policy": availability[
+                        "availability_policy"
+                    ],
+                    "availability_confidence": availability[
+                        "availability_confidence"
+                    ],
+                    "lookahead_safe": availability["lookahead_safe"],
+                    "as_of_date": availability.get("as_of_date"),
                 },
                 ensure_ascii=False,
             ),
@@ -390,6 +502,7 @@ def refresh_independent_market_regimes(
         "stress_rows": sum(1 for row in rows if row[2] == "stress"),
         "first_date": rows[0][0] if rows else None,
         "last_date": rows[-1][0] if rows else None,
+        "availability": availability,
     }
 
 

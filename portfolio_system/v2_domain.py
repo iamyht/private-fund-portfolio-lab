@@ -244,6 +244,11 @@ def _load_v2_instruments_uncached(db: Path = OUT_DB) -> list[InstrumentV2]:
                 strategy = row.get("strategy") or row.get("strategy_l1")
                 tier = volatility_tier(row.get("annual_vol"))
                 metrics, common = _base_metric(row)
+                availability_policy = (
+                    "private_nav_observation_date"
+                    if source_domain == SOURCE_PRIVATE
+                    else "public_fund_information_date"
+                )
                 records[row["global_id"]] = InstrumentV2(
                     instrument_id=row["global_id"],
                     legacy_ids=[row["global_id"]],
@@ -261,6 +266,12 @@ def _load_v2_instruments_uncached(db: Path = OUT_DB) -> list[InstrumentV2]:
                     lifecycle_status=row.get("status"),
                     volatility_tier=tier,
                     data_quality_grade=common["data_quality_grade"],
+                    lookahead_safe=source_domain != SOURCE_PRIVATE,
+                    lookahead_safe_fields=(
+                        ["availability_policy:observation_date"]
+                        if source_domain == SOURCE_PRIVATE
+                        else []
+                    ),
                     display_name=common["display_name"] or row["global_id"],
                     company=row.get("company"),
                     first_date=common["first_date"],
@@ -275,6 +286,7 @@ def _load_v2_instruments_uncached(db: Path = OUT_DB) -> list[InstrumentV2]:
                         "source_key": row.get("source_key"),
                         "source_id": row.get("source_id"),
                         "strategy": strategy,
+                        "availability_policy": availability_policy,
                     },
                 )
 
