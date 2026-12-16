@@ -1697,20 +1697,40 @@ def analyze_portfolio(
     wealth = np.cumprod(1 + portfolio_returns)
     running = np.maximum.accumulate(wealth)
     drawdown = wealth / running - 1
-    curve = []
     stride = max(1, len(aligned) // 180)
-    for index in range(0, len(aligned), stride):
-        curve.append({
+    sample_indices = list(range(0, len(aligned), stride))
+    if sample_indices and sample_indices[-1] != len(aligned) - 1:
+        sample_indices.append(len(aligned) - 1)
+    curve = [
+        {
             "date": aligned.index[index].strftime("%Y-%m-%d"),
             "wealth": float(wealth[index]),
             "drawdown": float(drawdown[index]),
-        })
-    if len(aligned) and curve[-1]["date"] != aligned.index[-1].strftime("%Y-%m-%d"):
-        curve.append({
-            "date": aligned.index[-1].strftime("%Y-%m-%d"),
-            "wealth": float(wealth[-1]),
-            "drawdown": float(drawdown[-1]),
-        })
+        }
+        for index in sample_indices
+    ]
+    holding_curves: dict[str, dict] = {}
+    for column in available:
+        holding_wealth = np.cumprod(
+            1 + aligned[column].to_numpy(dtype=float)
+        )
+        holding_curves[column] = {
+            "id": column,
+            "weight": float(
+                weights_array[available.index(column)]
+            ),
+            "start_date": aligned.index[0].strftime("%Y-%m-%d"),
+            "end_date": aligned.index[-1].strftime("%Y-%m-%d"),
+            "observations": int(len(aligned)),
+            "total_return": float(holding_wealth[-1] - 1),
+            "curve": [
+                {
+                    "date": aligned.index[index].strftime("%Y-%m-%d"),
+                    "wealth": float(holding_wealth[index]),
+                }
+                for index in sample_indices
+            ],
+        }
     rolling4 = pd.Series(portfolio_returns, index=aligned.index).rolling(4).apply(
         lambda values: np.prod(1 + values) - 1, raw=True
     )
@@ -1937,6 +1957,7 @@ def analyze_portfolio(
             "end_date": aligned.index[-1].strftime("%Y-%m-%d"),
         },
         "curve": curve,
+        "holding_curves": holding_curves,
     }
 
 

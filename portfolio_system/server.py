@@ -84,7 +84,7 @@ from .v2_domain import (
 
 ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "static"
-APP_VERSION = "2.0.0-dev.3"
+APP_VERSION = "2.0.0-dev.5"
 
 
 def rows_json(rows: list[sqlite3.Row]) -> list[dict]:
@@ -1000,7 +1000,17 @@ class Handler(BaseHTTPRequestHandler):
                 payload = dict(pool)
                 payload["parameters"] = json.loads(payload.pop("parameters_json"))
                 payload["summary"] = json.loads(payload.pop("summary_json"))
-                payload["items"] = rows_json(items)
+                parsed_items = []
+                for raw_item in items:
+                    item = dict(raw_item)
+                    item["metrics"] = json.loads(
+                        item.pop("metrics_json") or "{}"
+                    )
+                    item["reasons"] = json.loads(
+                        item.pop("reasons_json") or "[]"
+                    )
+                    parsed_items.append(item)
+                payload["items"] = parsed_items
                 self.send_json(payload)
                 return
         if parsed.path == "/api/etf/searches":

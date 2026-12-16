@@ -94,6 +94,60 @@ class StrictOptimizationTests(unittest.TestCase):
             result["solutions"][0]["effective_risk_n"], 1.0, places=8
         )
 
+    def test_portfolio_payload_includes_rebased_holding_curves(self):
+        returns = self._returns()
+        weights = [0.5, 0.3, 0.2]
+        with (
+            patch.object(analytics, "connect", self._connect),
+            patch.object(
+                analytics,
+                "primary_weekly_returns",
+                return_value=returns,
+            ),
+        ):
+            result = analytics.analyze_portfolio(
+                ["A", "B", "C"],
+                weights=weights,
+                missing_policy="strict",
+            )
+        self.assertEqual(set(result["holding_curves"]), {"A", "B", "C"})
+        self.assertEqual(
+            len(result["curve"]),
+            len(result["holding_curves"]["A"]["curve"]),
+        )
+        for index, key in enumerate(("A", "B", "C")):
+            holding = result["holding_curves"][key]
+            self.assertAlmostEqual(holding["weight"], weights[index])
+            self.assertEqual(
+                holding["observations"],
+                result["observations"],
+            )
+            self.assertAlmostEqual(
+                holding["curve"][0]["wealth"],
+                1 + returns[key].iloc[0],
+                places=12,
+            )
+            self.assertAlmostEqual(
+                holding["curve"][-1]["wealth"],
+                1 + holding["total_return"],
+                places=12,
+            )
+        first_date = result["curve"][0]["date"]
+        weighted_first = sum(
+            weight
+            * next(
+                point["wealth"]
+                for point in result["holding_curves"][key]["curve"]
+                if point["date"] == first_date
+            )
+            for weight, key in zip(weights, ("A", "B", "C"))
+        )
+        self.assertAlmostEqual(
+            result["curve"][0]["wealth"],
+            weighted_first,
+            places=12,
+        )
+
     def test_walk_forward_produces_sample_out_folds_and_baselines(self):
         returns = self._returns()
         with patch.object(analytics, "connect", self._connect):

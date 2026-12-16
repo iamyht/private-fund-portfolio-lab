@@ -34,7 +34,7 @@ set "DB=%ROOT%\data\portfolio_system\private_fund_analysis.db"
 
 echo Checking local service...
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
-  "$ProgressPreference='SilentlyContinue'; try { $r=Invoke-RestMethod -TimeoutSec 2 -Uri '%URL%/api/health'; if ($r.app_version -eq '2.0.0-dev.3') { exit 0 }; exit 2 } catch {}; exit 1"
+  "$ProgressPreference='SilentlyContinue'; try { $r=Invoke-RestMethod -TimeoutSec 2 -Uri '%URL%/api/health'; if ($r.app_version -eq '2.0.0-dev.5') { exit 0 }; exit 2 } catch {}; exit 1"
 if errorlevel 2 goto stop_stale_service
 if not errorlevel 1 goto open_browser
 goto check_database

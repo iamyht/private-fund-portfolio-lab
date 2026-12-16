@@ -831,6 +831,12 @@ input[type=range]{width:100%;accent-color:var(--accent)}
       <aside class="panel pad">
         <h2>ETF 等权配置</h2>
         <div class="notice" id="etfSummary">ETF 数据尚未载入。</div>
+        <div class="field"><label>已保存 ETF 候选池</label>
+          <div class="actions">
+            <select id="etf-pool-select" class="btn"></select>
+            <button class="btn small" id="btn-etf-pool-load">选择并查看</button>
+          </div>
+        </div>
         <div class="field"><label>方案名称</label><input id="etf-pool-name" value="ETF稳健候选池"></div>
         <div class="two">
           <div class="field"><label>最低目标 CAGR</label><input id="etf-target-return" type="number" step="0.01" value="0.08"></div>
@@ -861,14 +867,51 @@ input[type=range]{width:100%;accent-color:var(--accent)}
         <div class="notice" id="etfMessage">仅使用 A/B 质量、当前流动性和跟踪指数去重后的 ETF。</div>
       </aside>
       <div class="panel pad">
-        <h2>ETF 候选与结果</h2>
-        <div id="etfPoolInfo" class="muted small">尚未构建候选池。</div>
-        <div class="tablewrap" style="margin-top:12px">
+        <div class="toolbar">
+          <div>
+            <h2 style="margin:0">ETF 候选池与成员指标</h2>
+            <div id="etfPoolInfo" class="muted small" style="margin-top:5px">尚未构建候选池。</div>
+          </div>
+          <div class="actions">
+            <select id="etf-pool-decision" class="btn">
+              <option value="selected">仅入选</option>
+              <option value="">全部决策</option>
+              <option value="rejected">仅淘汰</option>
+            </select>
+            <select id="etf-pool-layer" class="btn">
+              <option value="">全部波动层</option>
+              <option value="low">低波</option><option value="mid">中波</option><option value="high">高波</option>
+              <option value="out_of_range">超范围</option><option value="unknown">待评估</option>
+            </select>
+          </div>
+        </div>
+        <div class="notice" id="etfPoolMetricsSummary">选择候选池后显示完整成员指标与准入/淘汰原因。</div>
+        <div class="tablewrap" style="margin-top:10px;max-height:390px">
           <table>
-            <thead><tr><th>排名</th><th>ETF组合</th><th class="num">数量</th><th class="num">CAGR</th><th class="num">波动</th><th class="num">MDD</th><th class="num">ES95</th><th class="num">交易日</th><th>约束</th></tr></thead>
-            <tbody id="etfSearchRows"><tr><td colspan="9" class="muted">尚未运行搜索</td></tr></tbody>
+            <thead><tr>
+              <th>ETF</th><th>跟踪指数 / 公司</th><th>资产 / 层</th><th>质量</th>
+              <th class="num">CAGR</th><th class="num">波动</th><th class="num">Sharpe</th>
+              <th class="num">MDD</th><th class="num">ES95</th><th>决策 / 原因</th>
+            </tr></thead>
+            <tbody id="etfPoolRows"><tr><td colspan="10" class="muted">尚未载入候选池</td></tr></tbody>
           </table>
         </div>
+      </div>
+    </div>
+
+    <div class="panel pad" id="etfSearchPanel" style="margin-top:16px">
+      <div class="toolbar" style="padding:0 0 12px">
+        <div>
+          <h2 style="margin:0">ETF 等权候选与结果</h2>
+          <div class="muted small" style="margin-top:5px">搜索只引用当前选中的冻结候选池；每个可行组合可打开组合实验室查看净值、区间收益、风险贡献和收益贡献。</div>
+        </div>
+      </div>
+      <div class="notice" id="etfSearchSummary">运行等权搜索后可点击“查看组合”。</div>
+      <div class="tablewrap" style="margin-top:10px">
+        <table>
+          <thead><tr><th>排名</th><th>ETF组合</th><th class="num">数量</th><th class="num">CAGR</th><th class="num">波动</th><th class="num">Sharpe</th><th class="num">MDD</th><th class="num">ES95</th><th class="num">交易日</th><th>约束</th><th>操作</th></tr></thead>
+          <tbody id="etfSearchRows"><tr><td colspan="11" class="muted">尚未运行搜索</td></tr></tbody>
+        </table>
       </div>
     </div>
   </section>
@@ -928,8 +971,16 @@ input[type=range]{width:100%;accent-color:var(--accent)}
           <div class="metricgrid" id="portfolioMetrics"></div>
           <div class="grid2">
             <div class="panel pad">
-              <h1 style="font-size:16px;margin:0 0 8px">组合复权净值</h1>
+              <div class="toolbar" style="margin-bottom:8px">
+                <h1 style="font-size:16px;margin:0">组合复权净值</h1>
+                <div class="actions">
+                  <button class="btn small" id="btn-holding-all">显示全部持仓</button>
+                  <button class="btn small" id="btn-holding-none">仅显示组合</button>
+                </div>
+              </div>
+              <div id="holdingCurveToggles" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px"></div>
               <svg class="chart" id="wealthChart" viewBox="0 0 800 230"></svg>
+              <div class="muted small" id="holdingChartFootnote" style="margin-top:4px">组合曲线按共同样本复权收益路径计算；勾选持仓可叠加显示各自复权净值曲线。</div>
               <div id="portfolioIntervals" style="margin-top:12px;overflow:auto"></div>
               <div id="portfolioCalendarReturns" style="margin-top:12px;overflow:auto"></div>
             </div>
@@ -1070,7 +1121,8 @@ const cls = x => +x > 0 ? "pos" : +x < 0 ? "neg" : "";
 const S = {meta:null, rows:[], page:1, size:30, total:0, selected:new Map(), analysis:null, solutions:null, detail:null,
   screeningPresets:[], screeningGroups:null, screeningRun:null, universeStats:null,
   candidatePools:[], candidateRun:null, candidateItems:null, candidatePage:1, candidateSize:100,
-  candidateDiff:null, equalWeightSearch:null, v2Data:null, v2Page:1, v2Size:50};
+  candidateDiff:null, equalWeightSearch:null, v2Data:null, v2Page:1, v2Size:50,
+  etfPools:[], etfPool:null, etfSearch:null};
 
 function toast(msg){
   const el=$("#toast"); el.textContent=msg; el.classList.add("on");
@@ -1494,16 +1546,23 @@ $("#btn-equal-search").onclick=async()=>{
 async function openEqualWeightInLab(rank){
   const solution=(S.equalWeightSearch?.solutions||[]).find(item=>item.rank===rank);
   if(!solution){toast("组合结果不存在");return}
+  await openSearchSolutionInLab(solution,`组合 #${rank}`);
+}
+async function openSearchSolutionInLab(solution,label){
   S.selected.clear();
+  const etfMembers=new Map((S.etfPool?.items||[]).map(item=>[item.global_id,item]));
   (solution.products||[]).forEach(product=>{
+    const id=product.global_id;
+    const member=etfMembers.get(id);
+    const m=member?etfPoolMetrics(member):{};
     S.selected.set(product.global_id,{
-      canonical_id:product.global_id,
+      canonical_id:id,
       display_name:product.display_name,
-      strategy:product.strategy,
-      data_quality_grade:product.data_quality_grade,
-      annual_return:product.annual_return,
-      annual_vol:product.annual_vol,
-      sharpe:product.sharpe
+      strategy:product.strategy||v2AssetLabel(product.underlying_asset)||m.strategy||"ETF",
+      data_quality_grade:product.data_quality_grade||m.data_quality_grade,
+      annual_return:product.annual_return??m.annual_return,
+      annual_vol:product.annual_vol??m.annual_vol,
+      sharpe:product.sharpe??m.sharpe
     });
   });
   renderSelected();
@@ -1512,7 +1571,7 @@ async function openEqualWeightInLab(rank){
   const equalWeights=new Array(S.selected.size).fill(1/S.selected.size);
   await analyzeCombo(equalWeights);
   requestAnimationFrame(()=>$("#labMain")?.scrollIntoView({behavior:"smooth",block:"start"}));
-  toast(`已打开组合 #${rank}；产品权重均为等权`);
+  toast(`已打开${label}；产品权重均为等权`);
 }
 
 async function openProductDetail(id){
@@ -1973,7 +2032,8 @@ function renderAnalysis(){
     ["相关冲击波动",pct(a.stress.stressed_annual_vol),"neg"]
   ];
   $("#portfolioMetrics").innerHTML=cards.map(([k,v,c])=>`<div class="metric"><div class="k">${k}</div><div class="v ${c}">${v}</div></div>`).join("");
-  renderWealthChart(a.curve);
+  renderHoldingCurveControls(a);
+  renderWealthChart(a.curve,a.holding_curves||{},a.products||{});
   renderPortfolioReturns(a);
   const contrib=Object.entries(a.risk_contributions).sort((x,y)=>y[1]-x[1]);
   $("#riskContrib").innerHTML=contrib.map(([id,v])=>{
@@ -2042,19 +2102,66 @@ function renderCorrelationChanges(){
   </tr>`).join("");
   $("#corrChanges").innerHTML=`<table><thead><tr><th>产品对</th><th class="num">近52周相关</th><th class="num">较前52周变化</th><th class="num">压力-正常</th><th class="num">最大26周突变</th><th>突变日期</th><th>状态</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
-function renderWealthChart(curve){
-  const svg=$("#wealthChart"),W=800,H=230,pad={l:44,r:12,t:12,b:28};
+function holdingCurveColor(index){
+  return `hsl(${Math.round((190 + index * 137.508) % 360)} 72% 62%)`;
+}
+function renderHoldingCurveControls(a){
+  const curves=a.holding_curves||{};
+  const ids=(a.ids||Object.keys(curves)).filter(id=>curves[id]?.curve?.length);
+  if(!ids.length){
+    $("#holdingCurveToggles").innerHTML='<span class="muted small">当前分析未返回持仓曲线。</span>';
+    return;
+  }
+  $("#holdingCurveToggles").innerHTML=ids.map((id,index)=>{
+    const h=curves[id],p=(a.products||{})[id]||{};
+    const color=holdingCurveColor(index);
+    return `<label class="pill" style="cursor:pointer;display:inline-flex;align-items:center;gap:5px;max-width:100%" title="${esc(p.display_name||id)} · 权重 ${pct(h.weight??a.weights?.[id])} · 区间复权收益 ${pct(h.total_return)}">
+      <input type="checkbox" data-holding-toggle="${esc(id)}" style="margin:0">
+      <i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${color};flex:0 0 auto"></i>
+      <span style="max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.display_name||h.name||id)}</span>
+      <span class="muted">${pct(h.weight??a.weights?.[id])}</span>
+    </label>`;
+  }).join("");
+  document.querySelectorAll("[data-holding-toggle]").forEach(box=>box.onchange=()=>{
+    renderWealthChart(a.curve,a.holding_curves||{},a.products||{});
+  });
+}
+function setAllHoldingCurves(checked){
+  if(!S.analysis)return;
+  document.querySelectorAll("[data-holding-toggle]").forEach(box=>{box.checked=checked});
+  renderWealthChart(S.analysis.curve,S.analysis.holding_curves||{},S.analysis.products||{});
+}
+$("#btn-holding-all").onclick=()=>setAllHoldingCurves(true);
+$("#btn-holding-none").onclick=()=>setAllHoldingCurves(false);
+function renderWealthChart(curve,holdingCurves={},products={}){
+  const svg=$("#wealthChart"),W=800,H=250,pad={l:48,r:16,t:16,b:30};
   if(!curve.length){svg.innerHTML="";return}
-  const xs=curve.map((x,i)=>i),ys=curve.map(x=>x.wealth);
-  const min=Math.min(...ys),max=Math.max(...ys),span=max-min||1;
+  const selectedIds=[...document.querySelectorAll("[data-holding-toggle]:checked")].map(box=>box.dataset.holdingToggle);
+  const allIds=(S.analysis?.ids||Object.keys(holdingCurves)).filter(id=>holdingCurves[id]?.curve?.length);
+  const selected=selectedIds.map(id=>{
+    const index=allIds.indexOf(id);
+    return {id,index,h:holdingCurves[id],color:holdingCurveColor(Math.max(index,0))};
+  }).filter(x=>x.h?.curve?.length);
+  const ys=[...curve.map(x=>+x.wealth),...selected.flatMap(x=>x.h.curve.map(pt=>+pt.wealth)).filter(Number.isFinite)];
+  const rawMin=Math.min(...ys),rawMax=Math.max(...ys);
+  const valueSpan=rawMax-rawMin||Math.max(Math.abs(rawMax)*0.02,0.01);
+  const min=rawMin-valueSpan*0.06,max=rawMax+valueSpan*0.06,span=max-min||1;
   const X=i=>pad.l+i*(W-pad.l-pad.r)/Math.max(1,curve.length-1);
   const Y=v=>pad.t+(max-v)/span*(H-pad.t-pad.b);
   const path=curve.map((x,i)=>`${i?"L":"M"}${X(i).toFixed(1)},${Y(x.wealth).toFixed(1)}`).join(" ");
   const area=`${path} L${X(curve.length-1)},${H-pad.b} L${X(0)},${H-pad.b} Z`;
-  const ticks=[min,min+span/2,max].map(v=>`<line class="grid" x1="${pad.l}" x2="${W-pad.r}" y1="${Y(v)}" y2="${Y(v)}"/><text x="4" y="${Y(v)+3}">${v.toFixed(2)}</text>`).join("");
-  svg.innerHTML=`${ticks}<path class="area" d="${area}"/><path class="line" d="${path}"/>
+  const ticks=[rawMin,rawMin+(rawMax-rawMin)/2,rawMax].map(v=>`<line class="grid" x1="${pad.l}" x2="${W-pad.r}" y1="${Y(v)}" y2="${Y(v)}"/><text x="4" y="${Y(v)+3}">${v.toFixed(2)}</text>`).join("");
+  const holdingLines=selected.map(item=>{
+    const d=item.h.curve.map((pt,i)=>`${i?"L":"M"}${X(i).toFixed(1)},${Y(+pt.wealth).toFixed(1)}`).join(" ");
+    return `<path d="${d}" fill="none" stroke="${item.color}" stroke-width="1.7" opacity="0.92"><title>${esc(products[item.id]?.display_name||item.id)}</title></path>`;
+  }).join("");
+  svg.innerHTML=`${ticks}<path class="area" d="${area}"/>${holdingLines}<path class="line" d="${path}"><title>组合</title></path>
     <text x="${pad.l}" y="${H-5}">${esc(curve[0].date)}</text>
-    <text x="${W-pad.r-68}" y="${H-5}">${esc(curve[curve.length-1].date)}</text>`;
+    <text x="${W-pad.r-68}" y="${H-5}">${esc(curve[curve.length-1].date)}</text>
+    <g transform="translate(${pad.l+8},${pad.t+2})"><line x1="0" x2="18" y1="5" y2="5" stroke="var(--accent)" stroke-width="2"/><text x="23" y="8">组合</text></g>`;
+  $("#holdingChartFootnote").textContent=selected.length
+    ? `组合曲线 + ${selected.length} 只持仓曲线；均按同一共同样本、复权收益口径计算。ETF 曲线为 NAV proxy 研究级数据。`
+    : "组合曲线按共同样本复权收益路径计算；点击持仓或“显示全部持仓”可叠加比较。ETF 为 NAV proxy 研究级数据。";
 }
 function renderPortfolioReturns(a){
   const intervals=a.intervals||[];
@@ -2162,30 +2269,97 @@ $("#btn-download-csv").onclick=()=>{
 };
 async function loadEtfWorkspace(){
   try{
-    const summary=await api("/api/etf/summary");
+    const [summary,pools]=await Promise.all([api("/api/etf/summary"),api("/api/etf/pools")]);
     $("#etfSummary").innerHTML=`确认 ETF <b>${Number(summary.confirmed_etf).toLocaleString()}</b> 只 · 有效指标 ${Number(summary.metrics).toLocaleString()} 只 · 候选池 ${summary.candidate_pool_runs} 个`;
-    const pools=await api("/api/etf/pools");
-    if(pools.pools?.length){
-      S.etfPool=await api("/api/etf/pools/"+pools.pools[0].run_id);
-      renderEtfPoolInfo();
+    S.etfPools=pools.pools||[];
+    $("#etf-pool-select").innerHTML=S.etfPools.length?S.etfPools.map(pool=>
+      `<option value="${pool.run_id}">#${pool.run_id} · ${esc(pool.name)} · 入选 ${pool.selected_count} · ${esc((pool.created_at||"").slice(0,16))}</option>`
+    ).join(""):'<option value="">暂无已保存候选池</option>';
+    if(S.etfPools.length){
+      const current=S.etfPool?.run_id;
+      const target=S.etfPools.some(pool=>pool.run_id===current)?current:S.etfPools[0].run_id;
+      await loadEtfPool(target);
+    }else{
+      S.etfPool=null;renderEtfPoolInfo();
     }
   }catch(e){$("#etfMessage").textContent=e.message}
 }
+function etfPoolMetrics(item){
+  if(item?.metrics&&typeof item.metrics==="object")return item.metrics;
+  try{return JSON.parse(item?.metrics_json||"{}")}catch(_){return {}}
+}
+async function loadEtfPool(runId){
+  if(!runId){toast("请选择一个 ETF 候选池");return}
+  try{
+    $("#etfMessage").textContent=`正在载入 ETF 候选池 #${runId}…`;
+    S.etfPool=await api("/api/etf/pools/"+encodeURIComponent(runId));
+    S.etfSearch=null;
+    $("#etf-pool-select").value=String(S.etfPool.run_id);
+    $("#etfSearchRows").innerHTML='<tr><td colspan="11" class="muted">尚未运行搜索</td></tr>';
+    $("#etfSearchSummary").textContent=`候选池 #${S.etfPool.run_id} 已选择，可运行等权搜索。`;
+    renderEtfPoolInfo();
+  }catch(e){$("#etfMessage").textContent=e.message;toast(e.message)}
+}
 function renderEtfPoolInfo(){
   const p=S.etfPool;
-  if(!p){$("#etfPoolInfo").textContent="尚无 ETF 候选池";return}
-  const selected=(p.items||[]).filter(x=>x.decision==="selected");
-  $("#etfPoolInfo").innerHTML=`当前载入 #${p.run_id} ${esc(p.name)} · 入选 ${p.selected_count} 只 · 质量通过 ${p.quality_passed_count} · 去重/Pareto ${p.deduplicated_count}<br>
-    <span class="muted">${selected.slice(0,8).map(x=>esc(x.display_name)).join(" · ")}</span>`;
+  if(!p){
+    $("#etfPoolInfo").textContent="尚无 ETF 候选池";
+    $("#etfPoolMetricsSummary").textContent="构建 ETF 候选池后，可在此选择并查看全部成员指标。";
+    $("#etfPoolRows").innerHTML='<tr><td colspan="10" class="muted">尚未载入候选池</td></tr>';
+    return;
+  }
+  $("#etfPoolInfo").innerHTML=`当前载入 <b>#${p.run_id} ${esc(p.name)}</b> · 数据截止 ${esc(p.data_cutoff||"—")} · 指标 ${esc(p.metric_version||"—")}`;
+  renderEtfPoolItems();
   $("#etfMessage").textContent=`可信候选池 #${p.run_id} 已载入，可运行等权搜索。`;
 }
+function renderEtfPoolItems(){
+  const p=S.etfPool;
+  if(!p)return;
+  const decision=$("#etf-pool-decision").value,layer=$("#etf-pool-layer").value;
+  const all=p.items||[];
+  const rows=all.filter(x=>(!decision||x.decision===decision)&&(!layer||x.volatility_layer===layer));
+  const selected=all.filter(x=>x.decision==="selected").length;
+  const rejected=all.filter(x=>x.decision==="rejected").length;
+  $("#etfPoolMetricsSummary").innerHTML=`<b>#${p.run_id} ${esc(p.name)}</b> · 评估 ${all.length} · 入选 ${selected} · 淘汰 ${rejected} · 质量通过 ${p.quality_passed_count} · 去重/Pareto ${p.deduplicated_count}。当前列表显示 ${rows.length} 只。点击 ETF 名称可进一步查看历史净值与区间风险指标。`;
+  if(!rows.length){
+    $("#etfPoolRows").innerHTML='<tr><td colspan="10"><div class="empty">当前过滤条件下没有 ETF</div></td></tr>';
+    return;
+  }
+  const ordered=rows.slice().sort((a,b)=>{
+    if(a.decision!==b.decision)return a.decision==="selected"?-1:1;
+    const ma=etfPoolMetrics(a),mb=etfPoolMetrics(b);
+    return (+mb.annual_return||-999)-(+ma.annual_return||-999);
+  });
+  $("#etfPoolRows").innerHTML=ordered.map(x=>{
+    const m=etfPoolMetrics(x);
+    const reasons=(x.reasons||[]).join("；");
+    return `<tr>
+      <td class="name"><button class="product-link" data-etf-product="${esc(x.global_id)}">${esc(x.display_name||x.global_id)} ›</button><br><span class="muted small">${esc(x.fund_code||"")} · ${esc(x.global_id)}</span></td>
+      <td>${esc(x.tracking_index_name||"—")}<br><span class="muted small">${esc(x.company||x.issuer||"—")}</span></td>
+      <td>${esc(v2AssetLabel(x.underlying_asset))}<br><span class="muted small">${esc(v2TierLabel(x.volatility_layer))}</span></td>
+      <td><span class="pill ${["C","D"].includes(m.data_quality_grade)?"warn":""}">${esc(m.data_quality_grade||"—")}</span></td>
+      <td class="num ${cls(m.annual_return)}">${pct(m.annual_return)}</td><td class="num">${pct(m.annual_vol)}</td>
+      <td class="num ${cls(m.sharpe)}">${num(m.sharpe)}</td><td class="num neg">${pct(m.max_drawdown)}</td>
+      <td class="num neg">${lossPct(m.es95_loss)}</td>
+      <td><span class="pill ${x.decision==="selected"?"":"warn"}">${x.decision==="selected"?"入选":"淘汰"}</span><br><span class="muted small wrap">${esc(reasons||(x.decision==="selected"?"通过ETF质量、去重与组合约束":"未进入候选池"))}</span></td>
+    </tr>`;
+  }).join("");
+  document.querySelectorAll("[data-etf-product]").forEach(button=>button.onclick=()=>openProductDetail(button.dataset.etfProduct));
+}
+function v2AssetLabel(value){
+  return {equity:"股票",bond:"债券",commodity:"商品及衍生品",gold:"商品及衍生品",overseas:"海外",cash:"其他"}[String(value||"").toLowerCase()]||value||"—";
+}
+$("#btn-etf-pool-load").onclick=()=>loadEtfPool($("#etf-pool-select").value);
+$("#etf-pool-select").onchange=()=>{if($("#etf-pool-select").value)loadEtfPool($("#etf-pool-select").value)};
+$("#etf-pool-decision").onchange=renderEtfPoolItems;
+$("#etf-pool-layer").onchange=renderEtfPoolItems;
 $("#btn-etf-build").onclick=async()=>{
   const btn=$("#btn-etf-build"),old=btn.innerHTML;btn.disabled=true;btn.innerHTML='<span class="loading"></span> 构建';
   try{
     const r=await api("/api/etf/pools/build",{method:"POST",headers:{"Content-Type":"application/json"},
       body:JSON.stringify({name:$("#etf-pool-name").value.trim(),parameters:{}})});
-    S.etfPool=await api("/api/etf/pools/"+r.run_id);
-    renderEtfPoolInfo();
+    await loadEtfWorkspace();
+    await loadEtfPool(r.run_id);
     toast(`ETF候选池已构建：入选 ${r.selected_count} 只`);
   }catch(e){$("#etfMessage").textContent=e.message;toast(e.message)}
   finally{btn.disabled=false;btn.innerHTML=old}
@@ -2202,17 +2376,39 @@ $("#btn-etf-search").onclick=async()=>{
       max_products:+$("#etf-max-products").value||8};
     const r=await api(`/api/etf/pools/${S.etfPool.run_id}/equal-weight-search`,
       {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(params)});
-    const rows=r.solutions||[];
-    $("#etfSearchRows").innerHTML=rows.length?rows.map(x=>{
-      const m=x.metrics||{},names=x.products.map(p=>`${esc(p.display_name)} <span class="muted small">${pct(p.weight)} · ${esc(p.underlying_asset)} · ${esc(p.volatility_layer)}</span>`).join("<br>");
-      return `<tr><td class="num"><b>${x.rank}</b></td><td class="wrap">${names}</td><td class="num">${x.products.length}</td>
-        <td class="num">${pct(m.cagr)}</td><td class="num">${pct(m.annual_vol)}</td><td class="num neg">${pct(m.max_drawdown)}</td>
-        <td class="num neg">${lossPct(m.es95_loss)}</td><td class="num">${m.observations}</td><td>${x.violations.length?"—":"可行"}</td></tr>`;
-    }).join(""):'<tr><td colspan="9" class="muted">当前约束下无可行ETF组合</td></tr>';
+    S.etfSearch=r;
+    renderEtfSearchResults(r);
+    document.getElementById("etfSearchPanel")?.scrollIntoView({behavior:"smooth",block:"start"});
     $("#etfMessage").textContent=`${r.status==="feasible"?`找到 ${r.method.feasible} 个可行ETF组合`:"未找到可行ETF组合"} · 评估 ${r.method.evaluated} 个子集`;
   }catch(e){$("#etfMessage").textContent=e.message;toast(e.message)}
   finally{btn.disabled=false;btn.innerHTML=old}
 };
+function renderEtfSearchResults(r){
+  const rows=r.solutions||[];
+  $("#etfSearchSummary").innerHTML=rows.length
+    ? `<b>搜索 #${r.search_id??"—"} · 候选池 #${r.pool_run_id}</b> · 找到 ${Number(r.method.feasible||0).toLocaleString()} 个可行组合，展示前 ${rows.length} 个 · 搜索池 ${r.search_pool_size} 只 · 评估 ${Number(r.method.evaluated||0).toLocaleString()} 个子集${r.method.truncated?" · 已截断":""}。`
+    : `<b>搜索 #${r.search_id??"—"} 未找到可行 ETF 组合</b> · 评估 ${Number(r.method.evaluated||0).toLocaleString()} 个子集。`;
+  $("#etfSearchRows").innerHTML=rows.length?rows.map(x=>{
+    const m=x.metrics||{};
+    const names=(x.products||[]).map(p=>
+      `${esc(p.display_name)} <span class="muted small">${pct(p.weight)} · ${esc(v2AssetLabel(p.underlying_asset))} · ${esc(v2TierLabel(p.volatility_layer))}</span>`
+    ).join("<br>");
+    return `<tr><td class="num"><b>${x.rank}</b></td><td class="wrap">${names}</td><td class="num">${x.products.length}</td>
+      <td class="num ${cls(m.cagr)}">${pct(m.cagr)}</td><td class="num">${pct(m.annual_vol)}</td>
+      <td class="num ${cls(m.sharpe)}">${num(m.sharpe)}</td><td class="num neg">${pct(m.max_drawdown)}</td>
+      <td class="num neg">${lossPct(m.es95_loss)}</td><td class="num">${m.observations}</td>
+      <td>${(x.violations||[]).length?"—":"可行"}</td>
+      <td><button class="btn small" data-etf-view="${x.rank}">查看组合</button></td></tr>`;
+  }).join(""):'<tr><td colspan="11"><div class="empty">当前约束下无可行ETF组合</div></td></tr>';
+  document.querySelectorAll("[data-etf-view]").forEach(button=>{
+    button.onclick=()=>openEtfEqualWeightInLab(+button.dataset.etfView);
+  });
+}
+async function openEtfEqualWeightInLab(rank){
+  const solution=(S.etfSearch?.solutions||[]).find(item=>item.rank===rank);
+  if(!solution){toast("ETF组合搜索结果不存在");return}
+  await openSearchSolutionInLab(solution,`ETF 等权组合 #${rank}`);
+}
 $("#btn-etf-analyze").onclick=async()=>{
   if(!S.etfPool){toast("请先载入ETF候选池");return}
   const btn=$("#btn-etf-analyze"),old=btn.innerHTML;btn.disabled=true;btn.innerHTML='<span class="loading"></span> 分析';
