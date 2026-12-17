@@ -166,8 +166,16 @@ class FactorSourceReconciliationTests(unittest.TestCase):
             checks["SRC001"].details["definition_status"], "DIFFERENT"
         )
         self.assertEqual(
+            checks["SRC001"].details["difference_reason_code"],
+            "RETURN_DEFINITION_MISMATCH",
+        )
+        self.assertEqual(
             checks["SRC002"].details["comparison_type"],
             "REFERENCE_COMPARISON",
+        )
+        self.assertEqual(
+            checks["SRC002"].details["difference_reason_code"],
+            "RETURN_DEFINITION_MISMATCH",
         )
 
     def test_candidate_value_difference_warns_without_rewriting_factor(self):
@@ -186,6 +194,14 @@ class FactorSourceReconciliationTests(unittest.TestCase):
         checks = self._run_market()
         self.assertEqual(checks["SRC001"].result_status, "WARNING")
         self.assertEqual(checks["SRC002"].result_status, "WARNING")
+        self.assertEqual(
+            checks["SRC001"].details["difference_reason_code"],
+            "PRICE_REVISION",
+        )
+        self.assertEqual(
+            checks["SRC002"].details["difference_reason_code"],
+            "PRICE_REVISION",
+        )
         self.assertEqual(self._factor_count(), before)
 
     def test_raw_revision_conflict_warns_src003(self):
@@ -203,6 +219,10 @@ class FactorSourceReconciliationTests(unittest.TestCase):
         conn.close()
         checks = self._run_market()
         self.assertEqual(checks["SRC003"].result_status, "WARNING")
+        self.assertEqual(
+            checks["SRC003"].details["difference_reason_code"],
+            "PRICE_REVISION",
+        )
 
     def test_missing_reference_database_is_not_applicable(self):
         checks = self._run_market(

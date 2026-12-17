@@ -14,7 +14,7 @@ from .factor_definitions import (
 from .factor_sources import FACTOR_SOURCES
 from .strategy_taxonomy import STRATEGY_TYPES, TAXONOMY_VERSION
 
-CURRENT_SCHEMA_VERSION = 16
+CURRENT_SCHEMA_VERSION = 17
 
 
 EXTRA_PRODUCT_METRIC_COLUMNS = {
@@ -956,6 +956,109 @@ def ensure_schema(conn: sqlite3.Connection) -> int:
           ON factor_quality_snapshots(factor_code, created_at);
         CREATE INDEX IF NOT EXISTS idx_factor_quality_snapshots_run
           ON factor_quality_snapshots(quality_run_id);
+        CREATE TABLE IF NOT EXISTS factor_quality_anomaly_reviews(
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          anomaly_fingerprint TEXT NOT NULL,
+          factor_code TEXT NOT NULL,
+          construction_version TEXT,
+          factor_definition_version TEXT,
+          rule_version TEXT NOT NULL,
+          check_code TEXT NOT NULL,
+          detection_method TEXT,
+          observation_date TEXT NOT NULL,
+          period_label TEXT,
+          original_return REAL,
+          metric_name TEXT,
+          metric_value REAL,
+          threshold REAL,
+          history_window_json TEXT,
+          quality_run_id INTEGER NOT NULL,
+          review_status TEXT NOT NULL CHECK(
+            review_status IN (
+              'PENDING_REVIEW','CONFIRMED_MARKET_EVENT',
+              'CONFIRMED_DATA_ERROR','UNRESOLVED'
+            )
+          ),
+          reviewer TEXT,
+          reviewed_at TEXT NOT NULL,
+          review_note TEXT,
+          evidence_json TEXT,
+          previous_review_id INTEGER,
+          created_at TEXT NOT NULL,
+          FOREIGN KEY(quality_run_id) REFERENCES factor_quality_runs(id),
+          FOREIGN KEY(previous_review_id)
+            REFERENCES factor_quality_anomaly_reviews(id),
+          FOREIGN KEY(factor_code) REFERENCES factor_catalog(factor_code)
+        );
+        CREATE INDEX IF NOT EXISTS idx_factor_quality_anomaly_reviews_identity
+          ON factor_quality_anomaly_reviews(
+            factor_code, anomaly_fingerprint, id
+          );
+        CREATE INDEX IF NOT EXISTS idx_factor_quality_anomaly_reviews_run
+          ON factor_quality_anomaly_reviews(quality_run_id);
+        CREATE INDEX IF NOT EXISTS idx_factor_quality_anomaly_reviews_status
+          ON factor_quality_anomaly_reviews(review_status, reviewed_at);
+        CREATE TRIGGER IF NOT EXISTS trg_factor_quality_anomaly_reviews_no_update
+        BEFORE UPDATE ON factor_quality_anomaly_reviews
+        BEGIN
+          SELECT RAISE(ABORT, 'factor_quality_anomaly_reviews is append-only');
+        END;
+        CREATE TRIGGER IF NOT EXISTS trg_factor_quality_anomaly_reviews_no_delete
+        BEFORE DELETE ON factor_quality_anomaly_reviews
+        BEGIN
+          SELECT RAISE(ABORT, 'factor_quality_anomaly_reviews is append-only');
+        END;
+        """
+    )
+    snapshot_columns = _columns(conn, "factor_quality_snapshots")
+    for column, sql_type in (
+        ("as_of_date", "TEXT"),
+        ("rule_version", "TEXT"),
+        ("data_digest", "TEXT"),
+    ):
+        if column not in snapshot_columns:
+            conn.execute(
+                f"ALTER TABLE factor_quality_snapshots ADD COLUMN {column} {sql_type}"
+            )
+    factor_columns = _columns(conn, "factor_catalog")
+    if "latest_quality_snapshot_id" not in factor_columns:
+        conn.execute(
+            """
+            ALTER TABLE factor_catalog
+            ADD COLUMN latest_quality_snapshot_id INTEGER
+              REFERENCES factor_quality_snapshots(id)
+            """
+        )
+    conn.execute(
+        """
+        CREATE INDEX IF NOT EXISTS idx_factor_quality_snapshots_factor_asof
+          ON factor_quality_snapshots(factor_code, as_of_date, rule_version)
+        """
+    )
+    conn.execute(
+        """
+        UPDATE factor_quality_snapshots
+        SET as_of_date=COALESCE(
+              as_of_date,
+              (SELECT as_of_date FROM factor_quality_runs
+               WHERE factor_quality_runs.id=quality_run_id)
+            ),
+            rule_version=COALESCE(
+              rule_version,
+              (SELECT rule_version FROM factor_quality_runs
+               WHERE factor_quality_runs.id=quality_run_id)
+            )
+        """
+    )
+    conn.execute(
+        """
+        UPDATE factor_catalog
+        SET latest_quality_snapshot_id=(
+            SELECT snapshot.id FROM factor_quality_snapshots AS snapshot
+            WHERE snapshot.factor_code=factor_catalog.factor_code
+            ORDER BY snapshot.id DESC LIMIT 1
+        )
+        WHERE latest_quality_snapshot_id IS NULL
         """
     )
     taxonomy_now = _now()
@@ -1307,6 +1410,24 @@ def ensure_schema(conn: sqlite3.Connection) -> int:
             "INSERT INTO migration_log(version,status,details,logged_at) VALUES(16,'success',?,?)",
             (
                 "Added factor quality runs, checks and snapshots with rule-version audit",
+                _now(),
+            ),
+        )
+    already = conn.execute(
+        "SELECT 1 FROM schema_version WHERE version=17"
+    ).fetchone()
+    if not already:
+        conn.execute(
+            "INSERT INTO schema_version VALUES(17,?,?)",
+            (
+                _now(),
+                "V2.1 Phase 2B-3C quality governance and anomaly review foundation",
+            ),
+        )
+        conn.execute(
+            "INSERT INTO migration_log(version,status,details,logged_at) VALUES(17,'success',?,?)",
+            (
+                "Added append-only anomaly review audit, quality snapshot as-of/rule/digest fields, and current snapshot pointer",
                 _now(),
             ),
         )

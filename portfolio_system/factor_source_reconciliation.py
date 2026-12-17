@@ -21,6 +21,10 @@ from .factor_quality_common import (
     QualityThresholds,
     make_result,
 )
+from .factor_quality_governance import (
+    CROSS_SOURCE_DIFFERENCE_PRECEDENCE,
+    classify_cross_source_difference,
+)
 from .factor_quality_specs import FactorQualitySpec, factor_quality_spec
 from .factor_reconstruction import reconstruct_weekly_factor
 from .factor_sources import FACTOR_SOURCES
@@ -483,6 +487,38 @@ def _source_checks(
                 ].get("comparable_to_standard_tr"),
             }
         )
+        price_difference = bool(
+            metrics["close_mismatch_count"] > 0
+            or metrics["return_mismatch_count"] > 0
+        )
+        coverage_difference = bool(
+            metrics["governed_missing_in_candidate"] > 0
+        )
+        if (
+            not bundle["definition_same"]
+            or price_difference
+            or coverage_difference
+        ):
+            primary, related = classify_cross_source_difference(
+                definition_mismatch=not bundle["definition_same"],
+                price_mismatch=price_difference,
+                period_boundary_mismatch=False,
+                coverage_mismatch=coverage_difference,
+            )
+            metrics["difference_reason_code"] = primary
+            metrics["related_difference_codes"] = list(related)
+            metrics["difference_evidence"] = {
+                "definition_relation": bundle["definition_relation"],
+                "close_mismatch_count": metrics["close_mismatch_count"],
+                "return_mismatch_count": metrics["return_mismatch_count"],
+                "governed_missing_in_candidate": metrics[
+                    "governed_missing_in_candidate"
+                ],
+                "candidate_extra_dates": metrics["candidate_extra_dates"],
+            }
+        else:
+            metrics["difference_reason_code"] = None
+            metrics["related_difference_codes"] = []
         details_inputs.append(metrics)
         if bundle["definition_same"] and (
             metrics["close_mismatch_count"] > 0
@@ -505,6 +541,29 @@ def _source_checks(
     else:
         status = "PASS"
         message = "参考来源与治理来源在重叠日期上的原始指数一致。"
+    overall_definition = any(
+        item["definition_relation"] == "DIFFERENT"
+        for item in details_inputs
+    )
+    overall_price = any(
+        item["close_mismatch_count"] > 0
+        or item["return_mismatch_count"] > 0
+        for item in details_inputs
+    )
+    overall_coverage = any(
+        item["governed_missing_in_candidate"] > 0
+        for item in details_inputs
+    )
+    overall_primary = None
+    overall_related: list[str] = []
+    if overall_definition or overall_price or overall_coverage:
+        overall_primary, related = classify_cross_source_difference(
+            definition_mismatch=overall_definition,
+            price_mismatch=overall_price,
+            period_boundary_mismatch=False,
+            coverage_mismatch=overall_coverage,
+        )
+        overall_related = list(related)
     details = {
         "comparison_type": "REFERENCE_COMPARISON",
         "reference_source": "benchmark_indices_db",
@@ -516,6 +575,8 @@ def _source_checks(
         ),
         "inputs": details_inputs,
         "warning_found": warning_found,
+        "difference_reason_code": overall_primary,
+        "related_difference_codes": overall_related,
         "message": message,
     }
     corresponding_dates = sorted(affected_dates)
@@ -590,6 +651,7 @@ def _factor_source_checks(
             details={
                 "comparison_type": "REFERENCE_COMPARISON",
                 "definition_status": "DIFFERENT",
+                "difference_reason_code": "RETURN_DEFINITION_MISMATCH",
                 "reason": (
                     "参考来源与治理来源定义不一致，不能用于判定因子数据错误"
                 ),
@@ -632,6 +694,15 @@ def _factor_source_checks(
     mismatches: list[dict[str, Any]] = []
     missing_coverage: list[dict[str, Any]] = []
     matched_labels: dict[str, tuple[float, float]] = {}
+    latest_factor_label = max(
+        (weekly_period_label(row["observation_date"]) for row in rows),
+        default=None,
+    )
+    candidate_later_labels = [
+        label
+        for label in candidate_labels
+        if latest_factor_label is not None and label > latest_factor_label
+    ]
     for row in sorted(
         rows, key=lambda item: pd.Timestamp(item["observation_date"])
     ):
@@ -643,6 +714,7 @@ def _factor_source_checks(
                     "observation_date": row.get("observation_date"),
                     "period_label": label,
                     "reason": "参考来源重建中没有该 W-FRI 周期",
+                    "difference_reason_code": "SOURCE_COVERAGE_MISMATCH",
                 }
             )
             continue
@@ -652,6 +724,25 @@ def _factor_source_checks(
         if label not in matched_labels:
             matched_labels[label] = (stored, recomputed)
         if difference > thresholds.return_validation_tolerance:
+            candidate_period_end = pd.Timestamp(
+                reconstruction.period_end_dates.iloc[position]
+            ).strftime("%Y-%m-%d")
+            stored_period_end = str(row.get("period_end") or "")[:10]
+            period_boundary_mismatch = (
+                stored_period_end != candidate_period_end
+            )
+            coverage_mismatch = bool(candidate_later_labels)
+            price_mismatch = (
+                not period_boundary_mismatch and not coverage_mismatch
+            )
+            difference_reason, related_reasons = (
+                classify_cross_source_difference(
+                    definition_mismatch=False,
+                    price_mismatch=price_mismatch,
+                    period_boundary_mismatch=period_boundary_mismatch,
+                    coverage_mismatch=coverage_mismatch,
+                )
+            )
             weekly_closes = {
                 key: (
                     float(value)
@@ -666,15 +757,20 @@ def _factor_source_checks(
                 {
                     "observation_date": row.get("observation_date"),
                     "period_label": label,
-                    "period_end_date": pd.Timestamp(
-                        reconstruction.period_end_dates.iloc[position]
-                    ).strftime("%Y-%m-%d"),
+                    "period_end_date": candidate_period_end,
                     "period_start": row.get("period_start"),
                     "period_end": row.get("period_end"),
                     "stored_return": stored,
                     "candidate_source_return": recomputed,
                     "absolute_difference": difference,
                     "candidate_weekly_closes": weekly_closes,
+                    "difference_reason_code": difference_reason,
+                    "related_difference_codes": list(related_reasons),
+                    "difference_evidence": {
+                        "stored_period_end": stored_period_end or None,
+                        "candidate_period_end": candidate_period_end,
+                        "candidate_later_periods": candidate_later_labels,
+                    },
                 }
             )
     labels = sorted(matched_labels)
@@ -693,15 +789,22 @@ def _factor_source_checks(
         )
     else:
         stored_cumulative = candidate_cumulative = None
-    latest_factor_label = max(
-        (weekly_period_label(row["observation_date"]) for row in rows),
-        default=None,
+    present_reason_codes: set[str] = set()
+    for item in mismatches:
+        if item.get("difference_reason_code"):
+            present_reason_codes.add(item["difference_reason_code"])
+        present_reason_codes.update(item.get("related_difference_codes", []))
+    for item in missing_coverage:
+        if item.get("difference_reason_code"):
+            present_reason_codes.add(item["difference_reason_code"])
+    primary_difference_reason = next(
+        (
+            code
+            for code in CROSS_SOURCE_DIFFERENCE_PRECEDENCE
+            if code in present_reason_codes
+        ),
+        None,
     )
-    candidate_later_labels = [
-        label
-        for label in candidate_labels
-        if latest_factor_label is not None and label > latest_factor_label
-    ]
     if not labels:
         status = "NOT_APPLICABLE"
         message = "因子序列与参考来源重建没有共同的 W-FRI 周期"
@@ -736,6 +839,8 @@ def _factor_source_checks(
                 candidate_labels[-1] if candidate_labels else None
             ),
             "candidate_later_periods_after_factor_latest": candidate_later_labels,
+            "difference_reason_code": primary_difference_reason,
+            "difference_reason_codes": sorted(present_reason_codes),
             "missing_factor_labels_in_candidate": missing_coverage,
             "mismatches": mismatches,
             "stored_cumulative_return": stored_cumulative,
@@ -839,6 +944,19 @@ def _revision_checks(
                 raw_dates_missing_merged
             ),
         }
+        price_suspect = bool(
+            conflict_dates > 0 or raw_merged_difference_dates > 0
+        )
+        coverage_suspect = bool(raw_dates_missing_merged > 0)
+        if price_suspect or coverage_suspect:
+            primary, related = classify_cross_source_difference(
+                definition_mismatch=False,
+                price_mismatch=price_suspect,
+                period_boundary_mismatch=False,
+                coverage_mismatch=coverage_suspect,
+            )
+            item["difference_reason_code"] = primary
+            item["related_difference_codes"] = list(related)
         details_inputs.append(item)
         if (
             conflict_dates > 0
@@ -846,6 +964,19 @@ def _revision_checks(
             or raw_dates_missing_merged > 0
         ):
             warning_found = True
+    present_reason_codes: set[str] = set()
+    for item in details_inputs:
+        if item.get("difference_reason_code"):
+            present_reason_codes.add(item["difference_reason_code"])
+        present_reason_codes.update(item.get("related_difference_codes", []))
+    primary_difference_reason = next(
+        (
+            code
+            for code in CROSS_SOURCE_DIFFERENCE_PRECEDENCE
+            if code in present_reason_codes
+        ),
+        None,
+    )
     return make_result(
         factor_code,
         "SRC003",
@@ -872,6 +1003,8 @@ def _revision_checks(
             "scope": "candidate current raw observations vs candidate merged daily",
             "reference_source_has_raw_vintages": True,
             "governed_source_has_timestamped_vintages": False,
+            "difference_reason_code": primary_difference_reason,
+            "difference_reason_codes": sorted(present_reason_codes),
             "inputs": details_inputs,
             "message": (
                 "参考库当前原始观测与合并日线一致，未发现同一日期冲突值"

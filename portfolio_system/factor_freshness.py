@@ -13,6 +13,9 @@ from .factor_quality_common import (
     QualityThresholds,
     make_result,
 )
+from .factor_quality_governance import (
+    classify_freshness_cause,
+)
 from .factor_quality_specs import factor_quality_spec
 from .factor_reconstruction import load_governed_series
 from .factor_source_reconciliation import latest_candidate_input_labels
@@ -191,6 +194,26 @@ def run_freshness_checks(
             for series_id in limiting_inputs
         )
     )
+    candidate_source_complete = bool(
+        spec is not None
+        and all(
+            input_spec.series_id in candidate_input_latest
+            for input_spec in spec.inputs
+        )
+    )
+    current_period_incomplete = (
+        weekly_period_label(as_of) != expected_label
+    )
+    freshness_cause_code, cause_confidence, evidence_completeness = (
+        classify_freshness_cause(
+            input_error=bool(input_error),
+            expected_periods_late=expected_periods_late,
+            current_period_incomplete=current_period_incomplete,
+            factor_vs_input_gap=factor_vs_input_gap,
+            candidate_later_for_limiting=candidate_later_for_limiting,
+            candidate_source_complete=candidate_source_complete,
+        )
+    )
     if expected_periods_late == 0:
         classification = "FRESH"
     elif input_error:
@@ -250,6 +273,20 @@ def run_freshness_checks(
                 "candidate_later_data_for_limiting_inputs": (
                     candidate_later_for_limiting
                 ),
+                "candidate_source_complete": candidate_source_complete,
+                "current_period_incomplete": current_period_incomplete,
+                "freshness_cause_code": freshness_cause_code,
+                "cause_confidence": cause_confidence,
+                "cause_evidence_completeness": evidence_completeness,
+                "freshness_cause_evidence": {
+                    "input_error": input_error,
+                    "expected_periods_late": expected_periods_late,
+                    "current_period_incomplete": current_period_incomplete,
+                    "factor_vs_limiting_input_periods": factor_vs_input_gap,
+                    "candidate_later_for_limiting": candidate_later_for_limiting,
+                    "candidate_source_complete": candidate_source_complete,
+                    "limiting_input_vs_reference_periods": input_vs_reference_gap,
+                },
                 "lag_classification": classification,
                 "input_error": input_error,
                 "thresholds": {
@@ -258,7 +295,8 @@ def run_freshness_checks(
                 },
                 "note": (
                     "自然日滞后与预期 W-FRI 周期滞后分别报告；"
-                    "原因分类仅使用因子、输入序列和参考日历的日期证据。"
+                    "原因分类使用因子、治理输入、参考日历和可选候选来源的"
+                    "日期证据；候选来源只作参考。"
                 ),
             },
             rule_version=rule_version,

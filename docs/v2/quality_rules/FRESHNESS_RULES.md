@@ -1,6 +1,6 @@
-# 因子质量规则：数据新鲜度（Phase 2B-3B，B3）
+# 因子质量规则：数据新鲜度（Phase 2B-3C-0）
 
-- **规则版本：** 2.1.1
+- **规则版本：** 2.1.2
 - **检查类别：** `FRESHNESS`
 - **周期口径：** 周频因子的预期观测周期使用统一 W-FRI 标签函数。
 
@@ -11,22 +11,34 @@
 - `natural_day_lag = as_of_date - latest_observation_date`，按自然日记录，仅作展示。
 - **预期观测周期滞后**以最后一个已完成的 W-FRI 周期为基准，与因子最后一个周期标签比较。
 - 超过 2 个预期周期：WARNING；超过 4 个预期周期：FAIL。
-- 同时记录最后观测日、最后可用日、最后周期标签、参考日历最后周期、查询日、各输入序列的最后日期和周期。
 
-## 原因分类
+新增字段（保留旧 `lag_classification` 作兼容）：
 
-`lag_classification` 只能使用日期和输入来源证据：
+- `freshness_cause_code`
+- `cause_confidence`：HIGH / MEDIUM / LOW
+- `cause_evidence_completeness`：COMPLETE / PARTIAL / INSUFFICIENT
+- `current_period_incomplete`
+- `freshness_cause_evidence`
 
-- `FRESH`：没有预期周期滞后；
-- `FACTOR_BUILD_LAG`：因子最后一个周期早于其输入序列的最后周期；
-- `SOURCE_GAP`：因子与其输入同步，但输入序列最后周期早于参考日历，且参考候选库也没有更晚数据；
-- `DATA_LAG`：数据整体落后于查询日，或参考候选库证明受限输入存在更晚数据（更可能是治理源/入库滞后）；
-- `UNKNOWN`：输入读取不足，无法分类。
+## 原因码
 
-候选基准库仅是参考证据，不是正式因子来源，不能用于自动补数据。没有发现证据时使用保守分类，不根据单一最后日期推断原因。
+| 原因码 | 含义 |
+|---|---|
+| SOURCE_NOT_UPDATED | 已知来源均没有更晚数据，当前完成周期仍落后 |
+| INGESTION_LAG | 候选参考来源有更晚数据，治理输入没有 |
+| TRANSFORM_LAG | 治理原始输入最新周期晚于因子最新周期 |
+| SOURCE_UNAVAILABLE | 必需输入、目录、参考日历或观测缺失/不可读 |
+| INCOMPLETE_PERIOD | 当前预期周期尚未结束；不计入已完成周期缺失 |
+| UNKNOWN_CAUSE | 证据不足，保守标记未知 |
 
-## 当前数据政策
+判定采用保守顺序：数据不可用 → 因子未重建 → 候选来源有更晚数据 → 仅当前周期未完成 → 已知来源均未更新 → 未知。未完成的当前周期不作缺失；只有已完成周期存在滞后时才报告滞后原因。
 
-- 不使用未来交易日、不补零、不插值、不复制前期收益。
-- 新鲜度不达标不自动修正因子序列，也不在 2B-3B 更新 `factor_catalog.quality_status`；最终状态在 2B-3C 决定。
-- 读取、保存均在质量审计流程内；生产库不自动迁移。
+`cause_confidence` 与原因码分开：直接候选证据可提高置信度，缺少候选参考时不得把推断当作确定事实。`cause_evidence_completeness` 单独披露因子、输入、参考日历和候选来源的证据完整程度。
+
+2026-12-17 的预期结果：MICROCAP 为 `INGESTION_LAG`；MARKET/BOND/SIZE/LOW_VOL 为 `SOURCE_NOT_UPDATED`；查询周 2026-12-18 未完整，`current_period_incomplete=true`。B3 仍为 FAIL，不自动更新数据。
+
+## 数据政策
+
+- 不使用未来交易日，不补零、不插值、不复制前期收益。
+- 新鲜度 FAIL 不自动修正，不在 3C-0 更新 `factor_catalog.quality_status`。
+- 候选基准来源只作证据，不自动进入因子构建。

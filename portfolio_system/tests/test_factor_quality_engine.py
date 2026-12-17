@@ -75,7 +75,7 @@ class FactorQualityEngineTests(unittest.TestCase):
         )
         self.assertEqual(
             {item["rule_version"] for item in run["checks"]},
-            {"2.1.1"},
+            {"2.1.2"},
         )
         self.assertTrue(run["report_json"]["factors"]["MARKET"])
 
@@ -266,17 +266,22 @@ class FactorQualityEngineTests(unittest.TestCase):
         self.assertEqual(check_count, 0)
         self.assertEqual(self._count("factor_return_series"), self.factor_rows)
 
-    def test_schema16_migration_preserves_factor_rows(self):
+    def test_schema17_migration_preserves_factor_rows(self):
         conn = sqlite3.connect(self.db)
         try:
             for table in (
+                "factor_quality_anomaly_reviews",
                 "factor_quality_snapshots",
                 "factor_quality_checks",
                 "factor_quality_runs",
             ):
                 conn.execute(f"DROP TABLE IF EXISTS {table}")
-            conn.execute("DELETE FROM schema_version WHERE version=16")
-            conn.execute("DELETE FROM migration_log WHERE version=16")
+            conn.execute(
+                "DELETE FROM schema_version WHERE version IN (16,17)"
+            )
+            conn.execute(
+                "DELETE FROM migration_log WHERE version IN (16,17)"
+            )
             conn.execute("PRAGMA user_version=15")
             conn.commit()
         finally:
@@ -284,6 +289,7 @@ class FactorQualityEngineTests(unittest.TestCase):
         conn = sqlite3.connect(self.db)
         try:
             schema = ensure_schema(conn)
+            schema_repeat = ensure_schema(conn)
             tables = {
                 row[0]
                 for row in conn.execute(
@@ -293,20 +299,38 @@ class FactorQualityEngineTests(unittest.TestCase):
             schema_max = conn.execute(
                 "SELECT MAX(version) FROM schema_version"
             ).fetchone()[0]
+            snapshot_columns = {
+                row[1]
+                for row in conn.execute(
+                    "PRAGMA table_info(factor_quality_snapshots)"
+                )
+            }
+            catalog_columns = {
+                row[1]
+                for row in conn.execute("PRAGMA table_info(factor_catalog)")
+            }
             factor_rows = conn.execute(
                 "SELECT COUNT(*) FROM factor_return_series"
             ).fetchone()[0]
         finally:
             conn.close()
         self.assertEqual(schema, CURRENT_SCHEMA_VERSION)
-        self.assertEqual(schema_max, 16)
+        self.assertEqual(schema_repeat, CURRENT_SCHEMA_VERSION)
+        self.assertEqual(schema_max, 17)
         self.assertTrue(
             {
                 "factor_quality_runs",
                 "factor_quality_checks",
                 "factor_quality_snapshots",
+                "factor_quality_anomaly_reviews",
             }.issubset(tables)
         )
+        self.assertTrue(
+            {"as_of_date", "rule_version", "data_digest"}.issubset(
+                snapshot_columns
+            )
+        )
+        self.assertIn("latest_quality_snapshot_id", catalog_columns)
         self.assertEqual(factor_rows, self.factor_rows)
 
 

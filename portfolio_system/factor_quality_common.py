@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-QUALITY_RULE_VERSION = "2.1.1"
+QUALITY_RULE_VERSION = "2.1.2"
 QUALITY_CHECK_TYPES = ("FULL", "INCREMENTAL", "SINGLE_FACTOR")
 QUALITY_RUN_STATUSES = ("RUNNING", "SUCCESS", "FAILED")
 QUALITY_RESULT_STATUSES = ("PASS", "WARNING", "FAIL", "NOT_APPLICABLE")

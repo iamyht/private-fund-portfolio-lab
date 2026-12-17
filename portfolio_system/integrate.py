@@ -80,6 +80,7 @@ PRESERVED_EXTENSION_TABLES = (
     "factor_quality_runs",
     "factor_quality_checks",
     "factor_quality_snapshots",
+    "factor_quality_anomaly_reviews",
 )
 
 SOURCE_DBS = {

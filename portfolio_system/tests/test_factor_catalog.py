@@ -35,7 +35,7 @@ class FactorCatalogTests(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def test_schema_v16_factor_status_dimensions(self):
+    def test_schema_v17_factor_status_dimensions(self):
         conn = sqlite3.connect(self.db)
         schema = conn.execute(
             "SELECT MAX(version) FROM schema_version"
@@ -83,7 +83,7 @@ class FactorCatalogTests(unittest.TestCase):
         conn.close()
 
         self.assertEqual(schema, CURRENT_SCHEMA_VERSION)
-        self.assertEqual(CURRENT_SCHEMA_VERSION, 16)
+        self.assertEqual(CURRENT_SCHEMA_VERSION, 17)
         self.assertEqual(len(FACTOR_DEFINITIONS), 13)
         self.assertEqual(count, 13)
         self.assertEqual(series_count, 0)
@@ -257,6 +257,13 @@ class FactorCatalogTests(unittest.TestCase):
             self.assertIn("factor_return_series", copied)
             self.assertIn("factor_data_sources", copied)
             self.assertIn("factor_data_runs", copied)
+            for table in (
+                "factor_quality_runs",
+                "factor_quality_checks",
+                "factor_quality_snapshots",
+                "factor_quality_anomaly_reviews",
+            ):
+                self.assertIn(table, copied)
             self.assertEqual(
                 dst.execute(
                     "SELECT COUNT(*) FROM factor_catalog"

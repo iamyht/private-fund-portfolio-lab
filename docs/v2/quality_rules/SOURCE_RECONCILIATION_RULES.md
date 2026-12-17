@@ -1,6 +1,6 @@
 # 因子质量规则：跨来源一致性（Phase 2B-3B，B4）
 
-- **规则版本：** 2.1.1
+- **规则版本：** 2.1.2
 - **检查类别：** `SOURCE_RECONCILIATION`
 - **治理来源：** `portfolio_system.market_series`
 - **参考来源：** `D:\mysw\基准指数数据库\data\benchmark_indices.db`（候选来源，不作为正式因子输入）
@@ -37,6 +37,18 @@
 - 原始观测日期是否在合并日线中缺失。
 
 发现冲突或缺失差异时 WARNING，否则 PASS。当前参考库可扫描当前快照，但没有时间戳级历史版本；治理来源也没有可用的历史修订快照，因此“历史修订”只能做到当前快照的原始/合并一致性和跨来源重叠一致性，不能还原过去各版本的修订轨迹。
+
+## 差异原因码（3C-0）
+
+SRC001/002/003 的差异详情新增：
+
+- `difference_reason_code`（主因）；
+- `related_difference_codes`；
+- `difference_evidence`。
+
+码值：`SOURCE_COVERAGE_MISMATCH`、`PERIOD_BOUNDARY_MISMATCH`、`RETURN_DEFINITION_MISMATCH`、`PRICE_REVISION`、`UNEXPLAINED_DIFFERENCE`。优先级为：定义不同 → 价格修订 → 周期边界 → 来源覆盖 → 未解释。定义不同的 B4 结果仍只作 `REFERENCE_COMPARISON`，不判数据质量失败。
+
+当前 MICROCAP 的 2026-10-30 差异预期标记为主因 `PERIOD_BOUNDARY_MISMATCH`、相关 `SOURCE_COVERAGE_MISMATCH`；候选来源结果不得覆盖正式序列。
 
 ## 定义与限制
 
