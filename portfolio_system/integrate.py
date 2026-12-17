@@ -69,6 +69,10 @@ PRESERVED_EXTENSION_TABLES = (
     "etf_walk_forward_runs",
     "etf_portfolio_runs",
     "etf_rotation_runs",
+    "strategy_taxonomy",
+    "strategy_classification_history",
+    "strategy_profile_runs",
+    "strategy_profile_snapshot",
 )
 
 SOURCE_DBS = {

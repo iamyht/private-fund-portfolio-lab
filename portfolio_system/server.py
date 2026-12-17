@@ -80,11 +80,23 @@ from .v2_domain import (
     list_v2_instruments,
     v2_universe_summary,
 )
+from .strategy_classification import (
+    get_classification_history,
+    list_strategy_classifications,
+    list_taxonomy,
+    seed_strategy_classifications,
+    update_strategy_classification,
+)
+from .strategy_profile import (
+    build_strategy_profile,
+    get_latest_profile_snapshot,
+    run_strategy_profiles,
+)
 
 
 ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "static"
-APP_VERSION = "2.0.0-dev.5"
+APP_VERSION = "2.1.0-dev.1"
 
 
 def rows_json(rows: list[sqlite3.Row]) -> list[dict]:
@@ -641,6 +653,142 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path == "/api/meta":
             self.send_json(meta_payload())
             return
+        if parsed.path == "/api/v5/strategies/taxonomy":
+            self.send_json(list_taxonomy())
+            return
+        if parsed.path == "/api/v5/strategies/classifications":
+            query = parse_qs(parsed.query)
+            try:
+                self.send_json(
+                    list_strategy_classifications(
+                        strategy_type=(
+                            query.get("strategy_type") or [""]
+                        )[0],
+                        confidence=(
+                            query.get("confidence") or [""]
+                        )[0],
+                        review_status=(
+                            query.get("review_status") or [""]
+                        )[0],
+                        asset_class=(
+                            query.get("asset_class") or [""]
+                        )[0],
+                        q=(query.get("q") or [""])[0],
+                        include_unknown=(
+                            (query.get("include_unknown") or ["1"])[0]
+                            not in {"0", "false", "False"}
+                        ),
+                        only_with_metrics=(
+                            (query.get("only_with_metrics") or ["0"])[0]
+                            in {"1", "true", "True"}
+                        ),
+                        as_of_date=(query.get("as_of_date") or [None])[0],
+                        page=int((query.get("page") or ["1"])[0]),
+                        size=int((query.get("size") or ["50"])[0]),
+                    )
+                )
+            except (TypeError, ValueError) as exc:
+                self.send_json(
+                    {
+                        "api_version": "v5",
+                        "error": str(exc),
+                        "code": "INVALID_INPUT",
+                    },
+                    400,
+                )
+            return
+        if parsed.path.startswith("/api/v5/strategies/"):
+            parts = parsed.path.strip("/").split("/")
+            if (
+                len(parts) == 5
+                and parts[4] == "profile"
+                and parts[3] not in {"classifications", "profiles", "taxonomy"}
+            ):
+                instrument_id = unquote(parts[3])
+                query = parse_qs(parsed.query)
+                as_of_date = (query.get("as_of_date") or [None])[0]
+                source = (query.get("source") or ["live"])[0]
+                try:
+                    if source == "snapshot":
+                        snapshot = get_latest_profile_snapshot(
+                            instrument_id,
+                            as_of_date=as_of_date,
+                        )
+                        if snapshot is None:
+                            self.send_json(
+                                {
+                                    "api_version": "v5",
+                                    "error": "尚无画像快照",
+                                    "code": "PROFILE_SNAPSHOT_NOT_FOUND",
+                                },
+                                404,
+                            )
+                        else:
+                            self.send_json(
+                                {
+                                    "api_version": "v5",
+                                    "snapshot": snapshot,
+                                }
+                            )
+                    else:
+                        self.send_json(
+                            {
+                                "api_version": "v5",
+                                "profile": build_strategy_profile(
+                                    instrument_id,
+                                    as_of_date=as_of_date,
+                                ),
+                            }
+                        )
+                except KeyError:
+                    self.send_json(
+                        {
+                            "api_version": "v5",
+                            "error": "产品不存在",
+                            "code": "INSTRUMENT_NOT_FOUND",
+                        },
+                        404,
+                    )
+                except (TypeError, ValueError) as exc:
+                    self.send_json(
+                        {
+                            "api_version": "v5",
+                            "error": str(exc),
+                            "code": "INVALID_INPUT",
+                        },
+                        400,
+                    )
+                return
+            if (
+                len(parts) == 6
+                and parts[4] == "classification"
+                and parts[5] == "history"
+                and parts[3] not in {"classifications", "profiles", "taxonomy"}
+            ):
+                instrument_id = unquote(parts[3])
+                try:
+                    self.send_json(
+                        get_classification_history(instrument_id)
+                    )
+                except KeyError:
+                    self.send_json(
+                        {
+                            "api_version": "v5",
+                            "error": "产品不存在",
+                            "code": "INSTRUMENT_NOT_FOUND",
+                        },
+                        404,
+                    )
+                except (TypeError, ValueError) as exc:
+                    self.send_json(
+                        {
+                            "api_version": "v5",
+                            "error": str(exc),
+                            "code": "INVALID_INPUT",
+                        },
+                        400,
+                    )
+                return
         if parsed.path == "/api/v4/metric-definitions":
             self.send_json(metric_definition_catalog())
             return
@@ -1172,12 +1320,45 @@ class Handler(BaseHTTPRequestHandler):
             "/api/etf/portfolio/analyze",
             "/api/etf/rotation",
             "/api/etf/walk-forward",
+            "/api/v5/strategies/classifications/run",
+            "/api/v5/strategies/profiles/run",
         ) and not equal_weight_search and not etf_equal_weight_search:
             self.send_error(HTTPStatus.NOT_FOUND)
             return
         try:
             length = int(self.headers.get("Content-Length", "0"))
             body = json.loads(self.rfile.read(length) or b"{}")
+            if not isinstance(body, dict):
+                raise ValueError("请求体必须是 JSON 对象")
+            if parsed.path == "/api/v5/strategies/classifications/run":
+                raw_ids = body.get("instrument_ids")
+                ids = (
+                    [str(item) for item in raw_ids]
+                    if isinstance(raw_ids, list) and raw_ids
+                    else None
+                )
+                self.send_json(
+                    seed_strategy_classifications(
+                        instrument_ids=ids,
+                    )
+                )
+                return
+            if parsed.path == "/api/v5/strategies/profiles/run":
+                raw_ids = body.get("instrument_ids")
+                ids: list[str] = []
+                if isinstance(raw_ids, list):
+                    ids = [str(item) for item in raw_ids if item]
+                elif body.get("instrument_id"):
+                    ids = [str(body.get("instrument_id"))]
+                if not ids:
+                    raise ValueError("缺少 instrument_ids 或 instrument_id")
+                self.send_json(
+                    run_strategy_profiles(
+                        ids,
+                        as_of_date=body.get("as_of_date"),
+                    )
+                )
+                return
             if parsed.path == "/api/etf/portfolio/analyze":
                 self.send_json(
                     analyze_etf_portfolio(
@@ -1393,6 +1574,70 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as exc:
             print(f"请求失败: {exc!r}", flush=True)
             self.send_json({"error": f"计算失败: {exc}"}, 500)
+
+    def do_PUT(self) -> None:
+        parsed = urlparse(self.path)
+        parts = parsed.path.strip("/").split("/")
+        if not (
+            len(parts) == 5
+            and parts[:3] == ["api", "v5", "strategies"]
+            and parts[4] == "classification"
+            and parts[3] not in {"classifications", "profiles", "taxonomy"}
+        ):
+            self.send_error(HTTPStatus.NOT_FOUND)
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            body = json.loads(self.rfile.read(length) or b"{}")
+            if not isinstance(body, dict):
+                raise ValueError("请求体必须是 JSON 对象")
+            if not body.get("strategy_type"):
+                raise ValueError("缺少 strategy_type")
+            instrument_id = unquote(parts[3])
+            self.send_json(
+                update_strategy_classification(
+                    instrument_id,
+                    str(body["strategy_type"]),
+                    strategy_subtype=body.get("strategy_subtype"),
+                    classification_confidence=str(
+                        body.get("classification_confidence", "HIGH")
+                    ),
+                    review_status=str(
+                        body.get("review_status", "CONFIRMED")
+                    ),
+                    reviewed_by=body.get("reviewed_by"),
+                    review_note=body.get("review_note"),
+                    classification_as_of=body.get("classification_as_of"),
+                )
+            )
+        except KeyError:
+            self.send_json(
+                {
+                    "api_version": "v5",
+                    "error": "产品不存在",
+                    "code": "INSTRUMENT_NOT_FOUND",
+                },
+                404,
+            )
+        except (ValueError, TypeError, json.JSONDecodeError) as exc:
+            self.send_json(
+                {
+                    "api_version": "v5",
+                    "error": str(exc),
+                    "code": "INVALID_INPUT",
+                },
+                400,
+            )
+        except Exception as exc:
+            print(f"请求失败: {exc!r}", flush=True)
+            self.send_json(
+                {
+                    "api_version": "v5",
+                    "error": f"计算失败: {exc}",
+                    "code": "INTERNAL_ERROR",
+                },
+                500,
+            )
 
 
 def main() -> None:

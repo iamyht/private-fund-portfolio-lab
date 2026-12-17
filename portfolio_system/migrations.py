@@ -5,8 +5,9 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime, timezone
 
+from .strategy_taxonomy import STRATEGY_TYPES, TAXONOMY_VERSION
 
-CURRENT_SCHEMA_VERSION = 12
+CURRENT_SCHEMA_VERSION = 13
 
 
 EXTRA_PRODUCT_METRIC_COLUMNS = {
@@ -698,6 +699,114 @@ def ensure_schema(conn: sqlite3.Connection) -> int:
         );
         """
     )
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS strategy_taxonomy(
+          code TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          description TEXT,
+          sort_order INTEGER NOT NULL,
+          enabled INTEGER NOT NULL DEFAULT 1,
+          taxonomy_version TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS strategy_classification_history(
+          history_id INTEGER PRIMARY KEY AUTOINCREMENT,
+          instrument_id TEXT NOT NULL,
+          version INTEGER NOT NULL,
+          strategy_type TEXT NOT NULL,
+          strategy_subtype TEXT,
+          classification_source TEXT NOT NULL,
+          classification_confidence TEXT NOT NULL,
+          review_status TEXT NOT NULL,
+          classification_as_of TEXT NOT NULL,
+          classification_method_version TEXT,
+          source_strategy TEXT,
+          source_strategy_l1 TEXT,
+          source_strategy_l2 TEXT,
+          evidence_json TEXT,
+          reviewed_by TEXT,
+          review_note TEXT,
+          change_action TEXT NOT NULL,
+          previous_json TEXT,
+          created_at TEXT NOT NULL,
+          UNIQUE(instrument_id, version)
+        );
+        CREATE INDEX IF NOT EXISTS idx_strategy_classification_current
+          ON strategy_classification_history(
+            instrument_id, classification_as_of, version
+          );
+        CREATE INDEX IF NOT EXISTS idx_strategy_classification_type
+          ON strategy_classification_history(
+            strategy_type, classification_as_of
+          );
+        CREATE INDEX IF NOT EXISTS idx_strategy_classification_review
+          ON strategy_classification_history(
+            review_status, classification_as_of
+          );
+        CREATE TABLE IF NOT EXISTS strategy_profile_runs(
+          run_id INTEGER PRIMARY KEY AUTOINCREMENT,
+          as_of_date TEXT,
+          data_cutoff TEXT,
+          profile_version TEXT NOT NULL,
+          metric_version TEXT,
+          config_hash TEXT NOT NULL,
+          input_hash TEXT,
+          instrument_count INTEGER NOT NULL,
+          status TEXT NOT NULL,
+          warnings_json TEXT,
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_strategy_profile_runs_created
+          ON strategy_profile_runs(created_at DESC);
+        CREATE TABLE IF NOT EXISTS strategy_profile_snapshot(
+          snapshot_id INTEGER PRIMARY KEY AUTOINCREMENT,
+          run_id INTEGER NOT NULL,
+          instrument_id TEXT NOT NULL,
+          as_of_date TEXT,
+          data_cutoff TEXT,
+          profile_status TEXT NOT NULL,
+          strategy_type TEXT,
+          classification_confidence TEXT,
+          data_quality_grade TEXT,
+          metric_source TEXT,
+          metric_version TEXT,
+          profile_version TEXT NOT NULL,
+          input_hash TEXT,
+          snapshot_json TEXT NOT NULL,
+          warnings_json TEXT,
+          created_at TEXT NOT NULL,
+          UNIQUE(run_id, instrument_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_strategy_profile_snapshot_instrument
+          ON strategy_profile_snapshot(instrument_id, snapshot_id DESC);
+        CREATE INDEX IF NOT EXISTS idx_strategy_profile_snapshot_status
+          ON strategy_profile_snapshot(profile_status, as_of_date);
+        """
+    )
+    taxonomy_now = _now()
+    conn.executemany(
+        """
+        INSERT OR IGNORE INTO strategy_taxonomy(
+          code,name,description,sort_order,enabled,taxonomy_version,
+          created_at,updated_at
+        ) VALUES(?,?,?,?,?,?,?,?)
+        """,
+        [
+            (
+                str(item["code"]),
+                str(item["name"]),
+                str(item.get("description") or ""),
+                int(item["sort_order"]),
+                1,
+                TAXONOMY_VERSION,
+                taxonomy_now,
+                taxonomy_now,
+            )
+            for item in STRATEGY_TYPES
+        ],
+    )
     already = conn.execute(
         "SELECT 1 FROM schema_version WHERE version=2"
     ).fetchone()
@@ -838,6 +947,24 @@ def ensure_schema(conn: sqlite3.Connection) -> int:
         conn.execute(
             "INSERT INTO migration_log(version,status,details,logged_at) VALUES(12,'success',?,?)",
             ("Added ETF risk-budget portfolios and rotation audit", _now()),
+        )
+    already = conn.execute(
+        "SELECT 1 FROM schema_version WHERE version=13"
+    ).fetchone()
+    if not already:
+        conn.execute(
+            "INSERT INTO schema_version VALUES(13,?,?)",
+            (
+                _now(),
+                "V2.1 strategy classification, review history and profile snapshots",
+            ),
+        )
+        conn.execute(
+            "INSERT INTO migration_log(version,status,details,logged_at) VALUES(13,'success',?,?)",
+            (
+                "Added strategy taxonomy, classification history and profile runs/snapshots",
+                _now(),
+            ),
         )
     conn.execute(f"PRAGMA user_version={CURRENT_SCHEMA_VERSION}")
     conn.commit()

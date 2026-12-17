@@ -209,6 +209,7 @@ input[type=range]{width:100%;accent-color:var(--accent)}
     <button class="tab" data-page="screener">产品筛选</button>
     <button class="tab" data-page="candidate">候选池构建</button>
     <button class="tab" data-page="groups">多波动筛选</button>
+    <button class="tab" data-page="strategy">量化策略研究</button>
     <button class="tab" data-page="etf">ETF 配置</button>
     <button class="tab" data-page="lab">组合实验室</button>
     <button class="tab" data-page="guide">使用说明</button>
@@ -669,6 +670,144 @@ input[type=range]{width:100%;accent-color:var(--accent)}
     </div>
   </section>
 
+  <section class="page" id="page-strategy">
+    <div class="panel pad">
+      <div class="toolbar">
+        <div>
+          <h2 style="margin:0">量化策略研究</h2>
+          <div class="muted small" style="margin-top:5px">Phase 1：策略分类、人工审核与基础画像。画像状态只表示数据完整性，不是策略优劣评分。</div>
+        </div>
+        <div class="actions">
+          <button class="btn small" id="btn-strategy-refresh">刷新</button>
+          <button class="btn primary small" id="btn-strategy-seed">生成自动分类</button>
+        </div>
+      </div>
+      <div class="actions" style="margin-top:12px">
+        <button class="btn small blue" data-strategy-sub="overview">策略总览</button>
+        <button class="btn small" data-strategy-sub="profile">策略画像</button>
+        <button class="btn small" data-strategy-sub="taxonomy">分类目录</button>
+      </div>
+      <div class="notice" id="strategyNotice">正在准备策略研究数据。</div>
+    </div>
+
+    <div id="strategyOverviewPanel" style="margin-top:16px">
+      <div class="panel pad">
+        <div class="two">
+          <div class="field"><label>策略类型</label><select id="strategy-type-filter"><option value="">全部</option></select></div>
+          <div class="field"><label>审核状态</label><select id="strategy-review-filter">
+            <option value="">全部</option>
+            <option value="PENDING_REVIEW">待审核</option>
+            <option value="CONFIRMED">已确认</option>
+            <option value="UNCLASSIFIED">未分类</option>
+          </select></div>
+        </div>
+        <div class="two">
+          <div class="field"><label>分类置信度</label><select id="strategy-confidence-filter">
+            <option value="">全部</option>
+            <option value="HIGH">HIGH</option>
+            <option value="MEDIUM">MEDIUM</option>
+            <option value="LOW">LOW</option>
+            <option value="INSUFFICIENT">INSUFFICIENT</option>
+          </select></div>
+          <div class="field"><label>产品域</label><select id="strategy-asset-filter">
+            <option value="">全部</option>
+            <option value="private">私募</option>
+            <option value="public">公募</option>
+          </select></div>
+        </div>
+        <div class="field"><label>产品名称 / 统一 ID / 公司 / 经理</label><input id="strategy-query" placeholder="输入关键词"></div>
+        <div class="actions">
+          <label class="check" style="margin:0"><input type="checkbox" id="strategy-include-unknown"> 包含 UNKNOWN / 未分类</label>
+          <button class="btn primary small" id="btn-strategy-filter">查询</button>
+          <button class="btn small" id="btn-strategy-reset">重置</button>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:16px">
+        <div class="toolbar">
+          <div><b id="strategyTotal">0</b> 只产品 <span class="muted small" id="strategyMeta"></span></div>
+          <div class="actions">
+            <button class="btn small" id="strategy-prev" disabled>上一页</button>
+            <span class="muted small" id="strategy-page">1 / 1</span>
+            <button class="btn small" id="strategy-next" disabled>下一页</button>
+          </div>
+        </div>
+        <div class="tablewrap">
+          <table>
+            <thead><tr>
+              <th>产品</th><th>策略类型</th><th>分类来源 / 置信度</th><th>审核</th>
+              <th class="num">质量</th><th class="num">CAGR</th><th class="num">波动</th>
+              <th class="num">Sharpe</th><th class="num">MDD</th><th class="num">ES95</th><th>操作</th>
+            </tr></thead>
+            <tbody id="strategyRows"><tr><td colspan="11" class="muted">正在加载策略分类…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel pad" id="strategyEditPanel" style="margin-top:16px;display:none">
+        <div class="toolbar" style="padding:0 0 12px">
+          <div>
+            <h3 style="margin:0">人工审核 / 修改分类</h3>
+            <div class="muted small" id="strategyEditProduct" style="margin-top:4px"></div>
+          </div>
+          <div class="actions">
+            <button class="btn small" id="btn-strategy-history">查看分类历史</button>
+            <button class="btn small" id="btn-strategy-edit-cancel">关闭</button>
+          </div>
+        </div>
+        <div class="two">
+          <div class="field"><label>策略类型</label><select id="strategy-edit-type"></select></div>
+          <div class="field"><label>子类型（可选）</label><input id="strategy-edit-subtype" placeholder="例如：市场中性 / 量化CTA"></div>
+        </div>
+        <div class="two">
+          <div class="field"><label>人工置信度</label><select id="strategy-edit-confidence">
+            <option value="HIGH">HIGH</option><option value="MEDIUM">MEDIUM</option><option value="LOW">LOW</option><option value="INSUFFICIENT">INSUFFICIENT</option>
+          </select></div>
+          <div class="field"><label>审核状态</label><select id="strategy-edit-review">
+            <option value="CONFIRMED">已确认</option><option value="PENDING_REVIEW">待审核</option>
+          </select></div>
+        </div>
+        <div class="two">
+          <div class="field"><label>审核人</label><input id="strategy-edit-reviewer" value="本地审核员"></div>
+          <div class="field"><label>生效日期（留空为今天；回填历史必须填写备注）</label><input id="strategy-edit-asof" type="date"></div>
+        </div>
+        <div class="field"><label>审核备注</label><input id="strategy-edit-note" placeholder="依据 / 修改原因"></div>
+        <div class="actions"><button class="btn primary" id="btn-strategy-save">保存为新版本</button></div>
+        <div class="notice" id="strategyHistoryNotice" style="display:none"></div>
+        <div id="strategyHistory" style="margin-top:10px"></div>
+      </div>
+    </div>
+
+    <div id="strategyProfilePanel" style="margin-top:16px;display:none">
+      <div class="panel pad">
+        <h3 style="margin:0">策略画像</h3>
+        <div class="muted small" style="margin-top:5px">当前快照模式复用冻结指标；填写历史截止日时按 as-of 可见原始数据重算既有指标，不使用当前指标快照。</div>
+        <div class="two" style="margin-top:12px">
+          <div class="field"><label>产品统一 ID</label><input id="strategy-profile-id" placeholder="例如 PF... / OF:..."></div>
+          <div class="field"><label>历史截止日（可空）</label><input id="strategy-profile-asof" type="date"></div>
+        </div>
+        <div class="actions">
+          <button class="btn primary" id="btn-strategy-profile-load">加载画像</button>
+          <button class="btn" id="btn-strategy-profile-run">生成并保存画像快照</button>
+        </div>
+      </div>
+      <div id="strategyProfileBody" style="margin-top:16px"><div class="panel empty">从策略总览点击“画像”，或输入产品统一 ID 加载。</div></div>
+    </div>
+
+    <div id="strategyTaxonomyPanel" style="margin-top:16px;display:none">
+      <div class="panel pad">
+        <h3 style="margin:0">策略分类目录</h3>
+        <div class="muted small" id="strategyTaxonomyMeta" style="margin-top:5px"></div>
+        <div class="tablewrap" style="margin-top:10px">
+          <table>
+            <thead><tr><th>代码</th><th>策略类型</th><th>说明</th><th class="num">顺序</th></tr></thead>
+            <tbody id="strategyTaxonomyRows"><tr><td colspan="4" class="muted">尚未加载</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <section class="page" id="page-guide">
     <div class="guide-hero">
       <span class="pill">第一次使用</span>
@@ -1122,7 +1261,8 @@ const S = {meta:null, rows:[], page:1, size:30, total:0, selected:new Map(), ana
   screeningPresets:[], screeningGroups:null, screeningRun:null, universeStats:null,
   candidatePools:[], candidateRun:null, candidateItems:null, candidatePage:1, candidateSize:100,
   candidateDiff:null, equalWeightSearch:null, v2Data:null, v2Page:1, v2Size:50,
-  etfPools:[], etfPool:null, etfSearch:null};
+  etfPools:[], etfPool:null, etfSearch:null,
+  strategy:{taxonomy:[],taxonomyVersion:"",rows:[],total:0,page:1,size:50,profile:null,editId:null,sub:"overview",loaded:false}};
 
 function toast(msg){
   const el=$("#toast"); el.textContent=msg; el.classList.add("on");
@@ -1141,6 +1281,7 @@ function switchPage(name){
   if(name==="candidate"&&!S.candidatePools.length) loadCandidatePools();
   if(name==="etf") loadEtfWorkspace();
   if(name==="data"&&!S.v2Data) loadV2Universe();
+  if(name==="strategy") loadStrategyWorkspace();
 }
 document.querySelectorAll(".tab").forEach(x=>x.onclick=()=>switchPage(x.dataset.page));
 document.querySelectorAll("[data-guide-jump],[data-open-guide]").forEach(btn=>btn.onclick=()=>{
@@ -2524,6 +2665,393 @@ $("#v2-query").onkeydown=e=>{if(e.key==="Enter")loadV2Universe(true)};
 $("#btn-v2-refresh").onclick=()=>{S.v2Data=null;loadV2Universe(true)};
 $("#v2-prev").onclick=()=>{if(S.v2Page>1){S.v2Page--;loadV2Universe(false)}};
 $("#v2-next").onclick=()=>{if(S.v2Data&&S.v2Page*S.v2Data.size<S.v2Data.total){S.v2Page++;loadV2Universe(false)}};
+
+const STRATEGY_SOURCE_LABELS={AUTO_RULE:"自动来源种子",MANUAL:"人工审核",NONE:"未分类"};
+const STRATEGY_REVIEW_LABELS={PENDING_REVIEW:"待审核",CONFIRMED:"已确认",UNCLASSIFIED:"未分类"};
+const STRATEGY_STATUS_LABELS={PASS:"数据完整",WARNING:"需关注",INSUFFICIENT_DATA:"数据不足",NOT_APPLICABLE:"不适用",FAIL:"不通过"};
+const STRATEGY_MODULE_LABELS={
+  strategy_classification:"策略分类",base_profile:"基础画像",factor_attribution:"因子归因",
+  regime_analysis:"市场状态",stability:"策略稳定性",tail_risk:"尾部风险",
+  capacity:"容量与成本",validation:"样本外验证"
+};
+
+function strategyTypeName(code,fallback){
+  const item=(S.strategy.taxonomy||[]).find(x=>x.code===code);
+  return item?item.name:(fallback||code||"—");
+}
+function strategyTaxonomyOptions(includeAll){
+  const base=includeAll?'<option value="">全部</option>':'';
+  return base+(S.strategy.taxonomy||[]).map(x=>
+    `<option value="${esc(x.code)}">${esc(x.name)} (${esc(x.code)})</option>`
+  ).join("");
+}
+function populateStrategyTaxonomy(){
+  const taxonomy=S.strategy.taxonomy||[];
+  const typeSel=$("#strategy-type-filter"), editSel=$("#strategy-edit-type");
+  const typeValue=typeSel.value, editValue=editSel.value;
+  typeSel.innerHTML=strategyTaxonomyOptions(true);
+  editSel.innerHTML=strategyTaxonomyOptions(false);
+  if([...typeSel.options].some(x=>x.value===typeValue))typeSel.value=typeValue;
+  if([...editSel.options].some(x=>x.value===editValue))editSel.value=editValue;
+  $("#strategyTaxonomyMeta").textContent=`${S.strategy.taxonomyVersion||"—"} · 共 ${taxonomy.length} 类`;
+  $("#strategyTaxonomyRows").innerHTML=taxonomy.length?taxonomy.map(x=>`<tr>
+    <td>${esc(x.code)}</td><td>${esc(x.name)}</td>
+    <td class="wrap">${esc(x.description||"—")}</td><td class="num">${x.sort_order??"—"}</td>
+  </tr>`).join(""):'<tr><td colspan="4" class="muted">分类目录为空</td></tr>';
+}
+function strategyQueryParams(){
+  const p=new URLSearchParams();
+  p.set("page",String(S.strategy.page));
+  p.set("size",String(S.strategy.size));
+  [["strategy_type","#strategy-type-filter"],["review_status","#strategy-review-filter"],
+   ["confidence","#strategy-confidence-filter"],["asset_class","#strategy-asset-filter"],
+   ["q","#strategy-query"]].forEach(([key,selector])=>{
+    const value=$(selector).value.trim();
+    if(value!=="")p.set(key,value);
+  });
+  p.set("include_unknown",$("#strategy-include-unknown").checked?"1":"0");
+  p.set("only_with_metrics","0");
+  return p;
+}
+function renderStrategyRows(){
+  const rows=S.strategy.rows||[];
+  if(!rows.length){
+    $("#strategyRows").innerHTML='<tr><td colspan="11"><div class="empty">当前筛选条件下没有策略分类。若尚未生成自动分类，请点击右上角“生成自动分类”。</div></td></tr>';
+    return;
+  }
+  $("#strategyRows").innerHTML=rows.map(row=>{
+    const c=row.classification||{}, m=row.metrics||{};
+    const typeLabel=c.strategy_type==="UNKNOWN"
+      ?`<span class="pill warn">UNKNOWN · ${esc(c.strategy_type_name||"其他/未知")}</span>`
+      :`<span class="pill">${esc(c.strategy_type_name||c.strategy_type||"—")}</span>`;
+    const source=STRATEGY_SOURCE_LABELS[c.classification_source]||c.classification_source||"—";
+    const review=STRATEGY_REVIEW_LABELS[c.review_status]||c.review_status||"—";
+    const confidence=c.classification_confidence||"—";
+    const title=esc(`${row.instrument_id} · ${c.strategy_type||"UNKNOWN"} · ${source}`);
+    return `<tr title="${title}">
+      <td class="name"><b>${esc(row.display_name||row.instrument_id)}</b><br>
+        <span class="muted small">${esc(row.instrument_id)} · ${row.asset_class==="public"?"公募":"私募"} · ${esc(row.company||"公司未知")}</span></td>
+      <td>${typeLabel}<br><span class="muted small">${esc(c.strategy_type||"—")}${c.strategy_subtype?" · "+esc(c.strategy_subtype):""}</span></td>
+      <td>${esc(source)}<br><span class="muted small">置信度 ${esc(confidence)}${c.classification_as_of?" · "+esc(c.classification_as_of):""}</span></td>
+      <td><span class="pill ${c.review_status==="CONFIRMED"?"":"warn"}">${esc(review)}</span>${c.has_record?`<br><span class="muted small">v${esc(c.version)}</span>`:""}</td>
+      <td class="num"><span class="pill ${["C","D"].includes(m.data_quality_grade)?"warn":""}">${esc(m.data_quality_grade||"—")}</span></td>
+      <td class="num ${cls(m.annual_return)}">${pct(m.annual_return)}</td>
+      <td class="num">${pct(m.annual_vol)}</td>
+      <td class="num ${cls(m.sharpe)}">${num(m.sharpe)}</td>
+      <td class="num neg">${pct(m.max_drawdown)}</td>
+      <td class="num neg">${lossPct(m.es95_loss)}</td>
+      <td><div class="actions">
+        <button class="btn small" data-strategy-edit="${esc(row.instrument_id)}">审核/修改</button>
+        <button class="btn small" data-strategy-profile="${esc(row.instrument_id)}">画像</button>
+      </div></td>
+    </tr>`;
+  }).join("");
+  document.querySelectorAll("[data-strategy-edit]").forEach(button=>{
+    button.onclick=()=>openStrategyEdit(button.dataset.strategyEdit);
+  });
+  document.querySelectorAll("[data-strategy-profile]").forEach(button=>{
+    button.onclick=()=>openStrategyProfile(button.dataset.strategyProfile);
+  });
+}
+async function loadStrategyClassifications(){
+  try{
+    const data=await api("/api/v5/strategies/classifications?"+strategyQueryParams().toString());
+    S.strategy.taxonomy=data.taxonomy||[];
+    S.strategy.taxonomyVersion=data.taxonomy_version||"";
+    S.strategy.rows=data.rows||[];
+    S.strategy.total=data.total||0;
+    S.strategy.loaded=true;
+    S.strategy.page=data.page||S.strategy.page;
+    S.strategy.size=data.size||S.strategy.size;
+    populateStrategyTaxonomy();
+    renderStrategyRows();
+    const pages=Math.max(1,Math.ceil(S.strategy.total/S.strategy.size));
+    $("#strategyTotal").textContent=Number(S.strategy.total).toLocaleString();
+    $("#strategyMeta").textContent=`· 分类截止日 ${data.as_of_date||"当前最新"} · ${data.taxonomy_version||"—"}`;
+    $("#strategy-page").textContent=`${S.strategy.page} / ${pages}`;
+    $("#strategy-prev").disabled=S.strategy.page<=1;
+    $("#strategy-next").disabled=S.strategy.page*S.strategy.size>=S.strategy.total;
+  }catch(e){
+    toast(e.message);
+    $("#strategyRows").innerHTML=`<tr><td colspan="11"><div class="empty">${esc(e.message)}</div></td></tr>`;
+  }
+}
+async function loadStrategyWorkspace(){
+  $("#strategyNotice").textContent="策略分类来自来源标签种子并需人工审核；人工修改只写入分类历史，不覆盖 instrument_catalog 原始字段。画像状态表示数据完整性，不是策略评分或产品推荐。";
+  await loadStrategyClassifications();
+  if(!S.strategy.sub)showStrategySub("overview");
+}
+function showStrategySub(name){
+  S.strategy.sub=name;
+  ["overview","profile","taxonomy"].forEach(key=>{
+    const panel=$("#strategy"+(key[0].toUpperCase()+key.slice(1))+"Panel");
+    if(panel)panel.style.display=key===name?"":"none";
+  });
+  document.querySelectorAll("[data-strategy-sub]").forEach(button=>{
+    button.classList.toggle("blue",button.dataset.strategySub===name);
+  });
+}
+function openStrategyEdit(instrumentId){
+  const row=(S.strategy.rows||[]).find(item=>item.instrument_id===instrumentId);
+  if(!row){toast("未找到该策略记录");return}
+  const c=row.classification||{};
+  S.strategy.editId=instrumentId;
+  $("#strategyEditPanel").style.display="";
+  $("#strategyEditProduct").innerHTML=`<b>${esc(row.display_name||instrumentId)}</b> · ${esc(instrumentId)} · 原始来源分类：${esc((row.source_labels||{}).strategy||"—")} / ${esc((row.source_labels||{}).strategy_l2||"—")}`;
+  const editType=$("#strategy-edit-type");
+  if([...editType.options].some(x=>x.value===c.strategy_type))editType.value=c.strategy_type||"UNKNOWN";
+  $("#strategy-edit-subtype").value=c.strategy_subtype||"";
+  const confidence=["HIGH","MEDIUM","LOW","INSUFFICIENT"].includes(c.classification_confidence)?c.classification_confidence:"MEDIUM";
+  $("#strategy-edit-confidence").value=confidence;
+  $("#strategy-edit-review").value="CONFIRMED";
+  $("#strategy-edit-reviewer").value="本地审核员";
+  $("#strategy-edit-asof").value="";
+  $("#strategy-edit-note").value="";
+  $("#strategyHistory").innerHTML="";
+  $("#strategyHistoryNotice").style.display="none";
+  $("#strategyEditPanel").scrollIntoView({behavior:"smooth",block:"nearest"});
+}
+async function loadStrategyHistory(){
+  if(!S.strategy.editId){toast("请先选择产品");return}
+  try{
+    const data=await api(`/api/v5/strategies/${encodeURIComponent(S.strategy.editId)}/classification/history`);
+    const history=data.history||[];
+    $("#strategyHistoryNotice").style.display="";
+    $("#strategyHistoryNotice").textContent=history.length
+      ?`共 ${history.length} 个分类版本。版本号越大越新；历史版本不会被覆盖。`
+      :"当前为隐式 UNKNOWN，尚无历史分类记录。";
+    $("#strategyHistory").innerHTML=history.length?`<div class="tablewrap"><table>
+      <thead><tr><th>版本</th><th>生效日</th><th>策略类型</th><th>置信度</th><th>审核</th><th>来源</th><th>动作</th><th>审核人 / 备注</th></tr></thead>
+      <tbody>${history.map(item=>`<tr>
+        <td class="num">${esc(item.version)}</td><td>${esc(item.classification_as_of||"—")}</td>
+        <td>${esc(strategyTypeName(item.strategy_type,item.strategy_type_name||item.strategy_type))}</td>
+        <td>${esc(item.classification_confidence||"—")}</td>
+        <td>${esc(STRATEGY_REVIEW_LABELS[item.review_status]||item.review_status||"—")}</td>
+        <td>${esc(STRATEGY_SOURCE_LABELS[item.classification_source]||item.classification_source||"—")}</td>
+        <td>${esc(item.change_action||"—")}</td>
+        <td><span class="muted small">${esc(item.reviewed_by||"—")}${item.review_note?" · "+esc(item.review_note):""}</span></td>
+      </tr>`).join("")}</tbody></table></div>`:"";
+  }catch(e){toast(e.message)}
+}
+function strategyProfileMetricCards(profile){
+  const m=profile.base_metrics||{}, q=profile.data_quality||{};
+  const cards=[
+    ["CAGR",pct(m.annual_return),cls(m.annual_return)],
+    ["年化波动",pct(m.annual_vol),""],
+    ["Sharpe",num(m.sharpe),cls(m.sharpe)],
+    ["最大回撤",pct(m.max_drawdown),"neg"],
+    ["ES95",lossPct(m.es95_loss),"neg"],
+    ["数据质量",esc(q.grade||"—"),["C","D"].includes(q.grade)?"warn":""],
+    ["偏度",num(m.skew),""],
+    ["超额峰度",num(m.excess_kurtosis),""],
+    ["最差12周",pct(m.worst_12w),"neg"]
+  ];
+  return cards.map(([k,v,c])=>`<div class="metric"><div class="k">${k}</div><div class="v ${c}">${v}</div></div>`).join("");
+}
+function renderStrategyProfile(profile){
+  if(!profile){$("#strategyProfileBody").innerHTML='<div class="panel empty">没有画像结果</div>';return}
+  const c=profile.classification||{}, q=profile.data_quality||{}, m=profile.base_metrics||{},
+    av=profile.availability||{}, modules=profile.modules||{}, warnings=profile.warnings||[];
+  const status=profile.profile_status||"INSUFFICIENT_DATA";
+  const statusClass=status==="PASS"?"":status==="INSUFFICIENT_DATA"?"neg":"warn";
+  const mode=profile.profile_mode==="as_of"?"历史 as-of":"当前冻结快照";
+  const sourceMeta=profile.metric_source==="as_of_series_recomputed"?{
+    label:"as-of 原始序列重算（既有公式）",
+    note:"未使用当前指标快照"
+  }:profile.metric_source==="instrument_metric_snapshot"?{
+    label:"instrument_metric_snapshot",
+    note:"复用当前冻结基础指标"
+  }:{label:profile.metric_source||"不可用",note:""};
+  const confidence=STRATEGY_SOURCE_LABELS[c.classification_source]||c.classification_source||"—";
+  const review=STRATEGY_REVIEW_LABELS[c.review_status]||c.review_status||"—";
+  const type=c.strategy_type==="UNKNOWN"
+    ?`<span class="pill warn">UNKNOWN · ${esc(c.strategy_type_name||"其他/未知")}</span>`
+    :`<span class="pill">${esc(c.strategy_type_name||c.strategy_type||"—")} · ${esc(c.strategy_type||"—")}</span>`;
+  const reasons=(q.reasons||[]).length
+    ?`<div class="muted small" style="margin-top:6px">${esc((q.reasons||[]).join("；"))}</div>`
+    :'<div class="muted small" style="margin-top:6px">无数据质量原因记录</div>';
+  const warningHtml=warnings.length
+    ?`<div class="notice" style="margin-top:0"><b>画像警告</b><ul style="margin:6px 0 0 18px;padding:0">${warnings.map(w=>`<li><span class="pill ${w.severity==="INFO"?"":"warn"}">${esc(w.severity||"WARNING")}</span> ${esc(w.code||"")} · ${esc(w.message||"")}</li>`).join("")}</ul></div>`
+    :'<div class="notice" style="margin-top:0">没有画像警告。</div>';
+  const moduleRows=Object.entries(modules).map(([key,value])=>{
+    const label=STRATEGY_MODULE_LABELS[key]||key;
+    const statusText=value.status||"—";
+    const clsName=statusText==="AVAILABLE"?"":"warn";
+    return `<tr><td>${esc(label)}</td><td><span class="pill ${clsName}">${esc(statusText)}</span></td><td class="wrap muted small">${esc(value.note||"")}</td></tr>`;
+  }).join("");
+  const distribution=profile.return_distribution||{};
+  const distributionRows=[
+    ["年化收益",pct(distribution.annual_return)],["年化波动",pct(distribution.annual_vol)],
+    ["Sharpe",num(distribution.sharpe)],["最大回撤",pct(distribution.max_drawdown)],
+    ["ES95 / ES99",`${lossPct(distribution.es95_loss)} / ${lossPct(distribution.es99_loss)}`],
+    ["偏度 / 超额峰度",`${num(distribution.skew)} / ${num(distribution.excess_kurtosis)}`],
+    ["最差4 / 12 / 26周",`${pct(distribution.worst_4w)} / ${pct(distribution.worst_12w)} / ${pct(distribution.worst_26w)}`],
+    ["正收益比例",pct(distribution.positive_rate)],
+    ["95% / 99% 尾部样本",`${distribution.tail_count95??"—"} / ${distribution.tail_count99??"—"}`],
+    ["收益自相关 / 零收益占比",`${num(distribution.autocorr1)} / ${pct(distribution.zero_return_rate)}`]
+  ];
+  const distributionHtml=distributionRows.map(([k,v])=>`<tr><td>${k}</td><td class="num">${v}</td></tr>`).join("");
+  const policy=av.availability_policy;
+  const policyText=typeof policy==="object"&&policy
+    ?Object.entries(policy).map(([k,v])=>`${k}=${v}`).join("，")
+    :(policy||"—");
+
+  $("#strategyProfileBody").innerHTML=`
+    <div class="panel pad">
+      <div class="toolbar" style="padding:0 0 12px">
+        <div>
+          <h3 style="margin:0">${esc(profile.instrument&&profile.instrument.display_name||profile.instrument_id)}</h3>
+          <div class="muted small" style="margin-top:4px">${esc(profile.instrument_id)} · ${esc(mode)} · 数据截止 ${esc(profile.data_cutoff||"—")} · 指标来源 ${esc(sourceMeta.label)}</div>
+        </div>
+        <div><span class="pill ${statusClass}">画像数据状态：${esc(STRATEGY_STATUS_LABELS[status]||status)}</span></div>
+      </div>
+      <div class="metricgrid">${strategyProfileMetricCards(profile)}</div>
+      <div class="muted small">${esc(sourceMeta.note)}${profile.as_of_date?" · as_of="+esc(profile.as_of_date):""}${profile.metric_version?" · 指标版本 "+esc(profile.metric_version):""}</div>
+      ${warningHtml}
+    </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="panel pad">
+        <h3>策略分类</h3>
+        <table>
+          <tbody>
+            <tr><td>策略类型</td><td>${type}</td></tr>
+            <tr><td>子类型</td><td>${esc(c.strategy_subtype||"—")}</td></tr>
+            <tr><td>分类置信度 / 来源</td><td>${esc(c.classification_confidence||"—")} / ${esc(confidence)}</td></tr>
+            <tr><td>审核状态</td><td>${esc(review)}${c.reviewed_by?" · "+esc(c.reviewed_by):""}</td></tr>
+            <tr><td>版本 / 生效日</td><td>${c.has_record?"v"+esc(c.version):"隐式 UNKNOWN"} / ${esc(c.classification_as_of||"—")}</td></tr>
+            <tr><td>原始来源分类</td><td>${esc(c.source_strategy||"—")} / ${esc(c.source_strategy_l1||"—")} / ${esc(c.source_strategy_l2||"—")}</td></tr>
+            ${c.review_note?`<tr><td>审核备注</td><td>${esc(c.review_note)}</td></tr>`:""}
+          </tbody>
+        </table>
+        <div class="muted small" style="margin-top:8px">分类只用于研究分组；它不改变 instrument_catalog 原始分类字段。</div>
+      </div>
+      <div class="panel pad">
+        <h3>数据质量与可用性</h3>
+        <table>
+          <tbody>
+            <tr><td>数据质量等级</td><td><span class="pill ${["C","D"].includes(q.grade)?"warn":""}">${esc(q.grade||"—")}</span></td></tr>
+            <tr><td>频率 / 观测数</td><td>${esc(q.frequency_class||"—")} / ${q.observations??"—"}</td></tr>
+            <tr><td>可用性来源</td><td>${esc(av.availability_source||"—")}</td></tr>
+            <tr><td>可用性策略</td><td class="wrap">${esc(policyText)}</td></tr>
+            <tr><td>可用性可信度</td><td>${esc(av.availability_confidence||"—")}</td></tr>
+            <tr><td>lookahead_safe</td><td>${av.lookahead_safe?"是":"否"}</td></tr>
+            <tr><td>可见观测 / 总观测</td><td>${av.observations_available??"—"} / ${av.observations_total??"—"}</td></tr>
+          </tbody>
+        </table>
+        <div class="muted small" style="margin-top:8px">私募历史数据默认按可用性策略标记为低可信度、非完全前视安全。</div>
+        ${reasons}
+      </div>
+    </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="panel pad">
+        <h3>基础收益分布描述</h3>
+        <table><tbody>${distributionHtml}</tbody></table>
+        <div class="muted small" style="margin-top:8px">这里仅展示既有基础指标，不构成收益质量评分或策略综合评分。</div>
+      </div>
+      <div class="panel pad">
+        <h3>模块状态</h3>
+        <table>
+          <thead><tr><th>模块</th><th>状态</th><th>说明</th></tr></thead>
+          <tbody>${moduleRows}</tbody>
+        </table>
+        <div class="muted small" style="margin-top:8px">因子归因、市场状态、稳定性、容量和样本外验证在后续阶段建设，当前明确标记为未实施或数据不足。</div>
+      </div>
+    </div>
+    <div class="panel pad" style="margin-top:16px">
+      <div class="muted small">画像版本 ${esc(profile.profile_version||"—")} · input_hash ${esc(profile.input_hash||"—")}</div>
+    </div>`;
+}
+async function loadStrategyProfile(){
+  const instrumentId=$("#strategy-profile-id").value.trim();
+  if(!instrumentId){toast("请输入产品统一 ID");return}
+  const asOf=$("#strategy-profile-asof").value;
+  try{
+    const p=new URLSearchParams();
+    if(asOf)p.set("as_of_date",asOf);
+    const data=await api(`/api/v5/strategies/${encodeURIComponent(instrumentId)}/profile${p.toString()?"?"+p.toString():""}`);
+    S.strategy.profile=data.profile;
+    renderStrategyProfile(data.profile);
+  }catch(e){
+    toast(e.message);
+    $("#strategyProfileBody").innerHTML=`<div class="panel empty">${esc(e.message)}</div>`;
+  }
+}
+async function runStrategyProfileSnapshot(){
+  const instrumentId=$("#strategy-profile-id").value.trim();
+  if(!instrumentId){toast("请输入产品统一 ID");return}
+  const btn=$("#btn-strategy-profile-run"),old=btn.innerHTML;
+  btn.disabled=true;btn.innerHTML='<span class="loading"></span> 保存';
+  try{
+    const asOf=$("#strategy-profile-asof").value;
+    const body={instrument_id:instrumentId};
+    if(asOf)body.as_of_date=asOf;
+    const data=await api("/api/v5/strategies/profiles/run",{method:"POST",
+      headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+    toast(`画像快照已保存：运行 #${data.run_id} · 状态 ${data.status}`);
+  }catch(e){toast(e.message)}
+  finally{btn.disabled=false;btn.innerHTML=old}
+}
+function openStrategyProfile(instrumentId){
+  $("#strategy-profile-id").value=instrumentId;
+  $("#strategy-profile-asof").value="";
+  showStrategySub("profile");
+  loadStrategyProfile();
+}
+async function seedStrategyClassifications(){
+  const btn=$("#btn-strategy-seed"),old=btn.innerHTML;
+  btn.disabled=true;btn.innerHTML='<span class="loading"></span> 生成';
+  try{
+    const data=await api("/api/v5/strategies/classifications/run",{method:"POST",
+      headers:{"Content-Type":"application/json"},body:"{}"});
+    toast(`自动分类完成：新增 ${data.created}，跳过已存在 ${data.skipped_existing}`);
+    S.strategy.page=1;
+    await loadStrategyClassifications();
+  }catch(e){toast(e.message)}
+  finally{btn.disabled=false;btn.innerHTML=old}
+}
+document.querySelectorAll("[data-strategy-sub]").forEach(button=>{
+  button.onclick=()=>showStrategySub(button.dataset.strategySub);
+});
+$("#btn-strategy-refresh").onclick=()=>loadStrategyClassifications();
+$("#btn-strategy-seed").onclick=seedStrategyClassifications;
+$("#btn-strategy-filter").onclick=()=>{S.strategy.page=1;loadStrategyClassifications()};
+$("#strategy-query").onkeydown=e=>{if(e.key==="Enter"){S.strategy.page=1;loadStrategyClassifications()}};
+$("#btn-strategy-reset").onclick=()=>{
+  ["#strategy-type-filter","#strategy-review-filter","#strategy-confidence-filter","#strategy-asset-filter","#strategy-query"].forEach(sel=>{$(sel).value=""});
+  $("#strategy-include-unknown").checked=false;
+  S.strategy.page=1;
+  loadStrategyClassifications();
+};
+$("#strategy-prev").onclick=()=>{if(S.strategy.page>1){S.strategy.page--;loadStrategyClassifications()}};
+$("#strategy-next").onclick=()=>{if(S.strategy.page*S.strategy.size<S.strategy.total){S.strategy.page++;loadStrategyClassifications()}};
+$("#btn-strategy-edit-cancel").onclick=()=>{S.strategy.editId=null;$("#strategyEditPanel").style.display="none"};
+$("#btn-strategy-history").onclick=loadStrategyHistory;
+$("#btn-strategy-save").onclick=async()=>{
+  if(!S.strategy.editId){toast("请先选择产品");return}
+  const btn=$("#btn-strategy-save"),old=btn.innerHTML;
+  const payload={
+    strategy_type:$("#strategy-edit-type").value,
+    strategy_subtype:$("#strategy-edit-subtype").value.trim()||null,
+    classification_confidence:$("#strategy-edit-confidence").value,
+    review_status:$("#strategy-edit-review").value,
+    reviewed_by:$("#strategy-edit-reviewer").value.trim()||"本地审核员",
+    review_note:$("#strategy-edit-note").value.trim()||null
+  };
+  const asOf=$("#strategy-edit-asof").value;
+  if(asOf)payload.classification_as_of=asOf;
+  btn.disabled=true;btn.innerHTML='<span class="loading"></span> 保存';
+  try{
+    const data=await api(`/api/v5/strategies/${encodeURIComponent(S.strategy.editId)}/classification`,
+      {method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+    toast(`已保存分类 v${data.classification.version}`);
+    await loadStrategyClassifications();
+    await loadStrategyHistory();
+  }catch(e){toast(e.message)}
+  finally{btn.disabled=false;btn.innerHTML=old}
+};
+$("#btn-strategy-profile-load").onclick=loadStrategyProfile;
+$("#strategy-profile-id").onkeydown=e=>{if(e.key==="Enter")loadStrategyProfile()};
+$("#btn-strategy-profile-run").onclick=runStrategyProfileSnapshot;
 
 async function boot(){
   try{
