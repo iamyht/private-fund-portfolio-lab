@@ -174,6 +174,37 @@ class FactorQualityReviewTests(unittest.TestCase):
         )
         self.assertIsNone(newer["previous_review_id"])
 
+    def test_same_anomaly_across_quality_runs_keeps_fingerprint(self):
+        first = record_anomaly_review(self.conn, **self.common)
+        cursor = self.conn.execute(
+            """
+            INSERT INTO factor_quality_runs(
+              run_id,factor_code,check_type,as_of_date,rule_version,
+              status,started_at
+            ) VALUES(?,?,?,?,?,?,?)
+            """,
+            (
+                None,
+                "MICROCAP",
+                "FULL",
+                "2026-12-18",
+                "2.1.3",
+                "SUCCESS",
+                "2026-12-18T00:00:00+08:00",
+            ),
+        )
+        second_run_id = int(cursor.lastrowid)
+        self.conn.commit()
+        changed = dict(self.common)
+        changed["quality_run_id"] = second_run_id
+        second = record_anomaly_review(self.conn, **changed)
+        self.assertEqual(
+            second["anomaly_fingerprint"],
+            first["anomaly_fingerprint"],
+        )
+        self.assertEqual(second["previous_review_id"], first["id"])
+        self.assertNotEqual(second["quality_run_id"], first["quality_run_id"])
+
     def test_review_validation(self):
         with self.assertRaises(ValueError):
             record_anomaly_review(

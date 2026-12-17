@@ -224,6 +224,39 @@ class FactorSourceReconciliationTests(unittest.TestCase):
             "PRICE_REVISION",
         )
 
+    def test_future_candidate_observations_do_not_change_as_of_results(self):
+        baseline = self._run_market()
+        future = (self.dates[-1] + pd.Timedelta(days=7)).strftime("%Y-%m-%d")
+        conn = sqlite3.connect(self.benchmark_db)
+        try:
+            conn.execute(
+                """
+                INSERT INTO index_daily(instrument_id,trade_date,close)
+                VALUES(?,?,?)
+                """,
+                ("H00985.CSI::point", future, 999999.0),
+            )
+            conn.execute(
+                """
+                INSERT INTO index_daily_raw(
+                  instrument_id,source_id,trade_date,close
+                ) VALUES(?,?,?,?)
+                """,
+                ("H00985.CSI::point", "TEST", future, 999999.0),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        after = self._run_market()
+        self.assertEqual(
+            {code: item.result_status for code, item in baseline.items()},
+            {code: item.result_status for code, item in after.items()},
+        )
+        self.assertNotIn(
+            future,
+            after["SRC001"].details["inputs"][0]["close_mismatch_dates"],
+        )
+
     def test_missing_reference_database_is_not_applicable(self):
         checks = self._run_market(
             Path(self.tmp.name) / "does_not_exist.db"

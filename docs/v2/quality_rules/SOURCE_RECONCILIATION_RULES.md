@@ -1,6 +1,6 @@
 # 因子质量规则：跨来源一致性（Phase 2B-3B，B4）
 
-- **规则版本：** 2.1.2
+- **规则版本：** 2.1.3
 - **检查类别：** `SOURCE_RECONCILIATION`
 - **治理来源：** `portfolio_system.market_series`
 - **参考来源：** `D:\mysw\基准指数数据库\data\benchmark_indices.db`（候选来源，不作为正式因子输入）

@@ -37,7 +37,7 @@ class FactorQualityGovernanceTests(unittest.TestCase):
             {
                 "VERIFIED",
                 "PARTIAL",
-                "INSUFFICIENT",
+                "INSUFFICIENT_ASOF_EVIDENCE",
                 "NOT_AVAILABLE",
             },
         )

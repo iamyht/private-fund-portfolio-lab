@@ -149,6 +149,9 @@ def run_freshness_checks(
                     input_spec.series_id,
                     as_of_date=as_of,
                 ).dropna()
+                series = series.loc[
+                    pd.to_datetime(series.index) <= expected_period_end
+                ]
             except (LookupError, ValueError, TypeError) as exc:
                 input_error = str(exc)
                 continue

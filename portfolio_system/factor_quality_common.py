@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-QUALITY_RULE_VERSION = "2.1.2"
+QUALITY_RULE_VERSION = "2.1.3"
 QUALITY_CHECK_TYPES = ("FULL", "INCREMENTAL", "SINGLE_FACTOR")
 QUALITY_RUN_STATUSES = ("RUNNING", "SUCCESS", "FAILED")
 QUALITY_RESULT_STATUSES = ("PASS", "WARNING", "FAIL", "NOT_APPLICABLE")
@@ -17,6 +17,7 @@ QUALITY_CATEGORIES = (
     "RETURN_VALIDATION",
     "FRESHNESS",
     "SOURCE_RECONCILIATION",
+    "AS_OF",
 )
 
 # Each factor's expected weekly observation calendar is anchored to a governed

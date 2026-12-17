@@ -1,6 +1,6 @@
 # 因子质量规则：收益率独立复核（Phase 2B-3B，B2）
 
-- **规则版本：** 2.1.2
+- **规则版本：** 2.1.3
 - **检查类别：** `RETURN_VALIDATION`
 - **独立实现：** 读取 `market_series` 原始治理收盘价，使用 `factor_quality_specs` 中的公式、方向与输入序列独立重采样；不调用 `factor_series` 构建函数。
 

@@ -49,19 +49,23 @@ class FactorQualityEngineTests(unittest.TestCase):
             benchmark_db=self.benchmark_db,
         )
         self.assertEqual(result["status"], "SUCCESS")
-        self.assertEqual(result["total_checks"], 110)
+        self.assertEqual(result["total_checks"], 120)
         self.assertEqual(result["failed_checks"], 0)
-        self.assertEqual(result["warning_checks"], 0)
-        self.assertEqual(result["passed_checks"], 85)
+        self.assertEqual(result["warning_checks"], 5)
+        self.assertEqual(result["passed_checks"], 90)
         self.assertEqual(result["not_applicable_checks"], 25)
         self.assertEqual(result["report"]["quality_status_changed"], False)
+        self.assertEqual(
+            result["report"]["as_of_evidence_status"],
+            "INSUFFICIENT_ASOF_EVIDENCE",
+        )
 
         run = get_quality_run(result["quality_run_id"], db=self.db)
         self.assertEqual(run["status"], "SUCCESS")
         self.assertEqual(run["run_id"], self.build["run_id"])
         self.assertEqual(run["factor_code"], None)
         self.assertEqual(run["check_type"], "FULL")
-        self.assertEqual(len(run["checks"]), 110)
+        self.assertEqual(len(run["checks"]), 120)
         self.assertEqual(
             {item["check_category"] for item in run["checks"]},
             {
@@ -71,11 +75,12 @@ class FactorQualityEngineTests(unittest.TestCase):
                 "RETURN_VALIDATION",
                 "FRESHNESS",
                 "SOURCE_RECONCILIATION",
+                "AS_OF",
             },
         )
         self.assertEqual(
             {item["rule_version"] for item in run["checks"]},
-            {"2.1.2"},
+            {"2.1.3"},
         )
         self.assertTrue(run["report_json"]["factors"]["MARKET"])
 
@@ -111,10 +116,10 @@ class FactorQualityEngineTests(unittest.TestCase):
             db=self.db,
             benchmark_db=self.benchmark_db,
         )
-        self.assertEqual(result["total_checks"], 22)
-        self.assertEqual(result["warning_checks"], 1)  # sample length
+        self.assertEqual(result["total_checks"], 24)
+        self.assertEqual(result["warning_checks"], 2)  # sample length + as-of evidence
         self.assertEqual(result["failed_checks"], 0)
-        self.assertEqual(result["passed_checks"], 16)
+        self.assertEqual(result["passed_checks"], 17)
         self.assertEqual(result["not_applicable_checks"], 5)
         run = get_quality_run(result["quality_run_id"], db=self.db)
         self.assertEqual(run["factor_code"], "MARKET")
@@ -141,7 +146,7 @@ class FactorQualityEngineTests(unittest.TestCase):
             first["quality_run_id"], second["quality_run_id"]
         )
         self.assertEqual(self._count("factor_quality_runs"), 2)
-        self.assertEqual(self._count("factor_quality_checks"), 220)
+        self.assertEqual(self._count("factor_quality_checks"), 240)
         self.assertEqual(self._count("factor_return_series"), self.factor_rows)
 
     def test_thursday_observation_in_weekly_period_uses_week_label(self):
@@ -199,7 +204,7 @@ class FactorQualityEngineTests(unittest.TestCase):
             benchmark_db=self.benchmark_db,
         )
         self.assertEqual(result["failed_checks"], 0)
-        self.assertEqual(result["warning_checks"], 0)
+        self.assertEqual(result["warning_checks"], 1)
         summary = result["report"]["factors"]["MARKET"]
         self.assertEqual(
             summary["latest_observation_date"],

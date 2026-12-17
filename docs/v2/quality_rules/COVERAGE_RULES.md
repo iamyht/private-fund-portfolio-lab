@@ -1,6 +1,6 @@
 # 因子数据质量规则：覆盖率与缺失（Phase 2B-3A）
 
-- **规则版本：** 2.1.2
+- **规则版本：** 2.1.3
 - **适用：** factor_return_series 的周频主序列
 - **默认阈值：** `QUALITY_THRESHOLDS`（`factor_quality_common.py`）
 

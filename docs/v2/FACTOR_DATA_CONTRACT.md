@@ -1,10 +1,10 @@
 # V2.1 因子数据合同（Revision 1.1）
 
-- **阶段：** V2.1 Phase 2B-1/2（因子数据层）
+- **阶段：** V2.1 Phase 2B-1/2（因子数据层）、质量治理 2B-3C-0/3C-1
 - **合同版本：** `v2.1-factor-catalog-1.1`
 - **因子序列构造版本：** `v2.1-factor-series-1.0`
 - **数据源登记版本：** `v2.1-factor-sources-1.0`
-- **代码数据库 schema：** 17（Phase 2B-3C-0 质量治理基础；生产库待 2B-3D 验收迁移，当前为 15）
+- **代码数据库 schema：** 17（Phase 2B-3C-0/3C-1 质量治理基础；生产库待 2B-3D 验收迁移，当前为 15）
 - **应用版本：** `2.1.0-dev.3`
 - **审计日期：** 2026-12-17
 
@@ -165,9 +165,9 @@ Phase 2B-1/2 只从已治理的 `market_series` 构建以下 5 条序列，使�
 4. 只有 `GOVERNED` 来源且 `allowed_for_formal=1` 才能构建正式因子序列；代理因子只能写明研究预览；
 5. 股票级数据、行业正式来源、宽基商品、趋势代理和无风险收益仍按 `data_requirements` 跟踪。
 
-## 8. Phase 2B-3A/3B/3C-0 质量审计增补
+## 8. Phase 2B-3A/3B/3C-0/3C-1 质量审计增补
 
-代码已准备 schema 17 的质量审计与治理基础：`factor_quality_runs`、`factor_quality_checks`、`factor_quality_snapshots`、追加式 `factor_quality_anomaly_reviews`，以及快照 as-of/规则/数据摘要字段和 `factor_catalog.latest_quality_snapshot_id` 指针；生产库尚未迁移。2B-3A 实现覆盖率与连续性规则；2B-3B 追加异常收益检测、收益率独立复核、数据新鲜度和跨来源一致性检查；2B-3C-0 追加原因码、人工核验审计、研究准入数据结构和治理基础（规则版本 `2.1.2`）。质量引擎不更新 `factor_catalog.quality_status`，不写入快照，不进行 as-of/未来扰动/质量评级/质量准入判定，也不启动任何因子回归。规则合同见 `docs/v2/quality_rules/` 下的 COVERAGE、CONTINUITY、ANOMALY、RETURN_VALIDATION、FRESHNESS、SOURCE_RECONCILIATION 六份文档；阶段结果见 `V2.1_PHASE2B3A_QUALITY_FOUNDATION.md`、`V2.1_PHASE2B3B_QUALITY_RULES.md` 和 `V2.1_PHASE2B3C0_GOVERNANCE_FOUNDATION.md`；3C 设计见 `V2.1_PHASE2B3C_DEVELOPMENT_GUIDE.md`。
+代码已准备 schema 17 的质量审计与治理基础：`factor_quality_runs`、`factor_quality_checks`、`factor_quality_snapshots`、追加式 `factor_quality_anomaly_reviews`，以及快照 as-of/规则/数据摘要字段和 `factor_catalog.latest_quality_snapshot_id` 指针；生产库尚未迁移。2B-3A 实现覆盖率与连续性规则；2B-3B 追加异常收益检测、收益率独立复核、数据新鲜度和跨来源一致性检查；2B-3C-0 追加原因码、人工核验审计、研究准入数据结构和治理基础（规则版本 `2.1.2`）；2B-3C-1 追加 ASOF001/ASOF002、严格过滤、证据不足披露和参考日历前置截断（规则版本 `2.1.3`）。质量引擎不更新 `factor_catalog.quality_status`，不写入快照，不进行未来扰动测试/质量评级/质量准入判定，也不启动任何因子回归。规则合同见 `docs/v2/quality_rules/` 下的 COVERAGE、CONTINUITY、ANOMALY、RETURN_VALIDATION、FRESHNESS、SOURCE_RECONCILIATION、ASOF 七份文档；阶段结果见 `V2.1_PHASE2B3A_QUALITY_FOUNDATION.md`、`V2.1_PHASE2B3B_QUALITY_RULES.md`、`V2.1_PHASE2B3C0_GOVERNANCE_FOUNDATION.md` 和 `V2.1_PHASE2B3C1_ASOF_ENGINE.md`；3C 设计见 `V2.1_PHASE2B3C_DEVELOPMENT_GUIDE.md`。
 
 质量引擎按 W-FRI 周期标签核对周频覆盖和频率；当前 `factor_return_series` 没有独立 `period_label` 字段，标签由 `factor_series`、质量引擎和连续性检查统一调用 `time_availability.weekly_period_label` / `weekly_period_labels` 从 `observation_date` 推导，并在质量摘要中同时保留实际观测日与周期标签。若要求在因子表中单独持久化周标签，需要另行批准结构变更。
 
@@ -229,3 +229,8 @@ Phase 2B-1/2 只从已治理的 `market_series` 构建以下 5 条序列，使�
 历史请求必须满足 `observation_date <= as_of_date` 和 `available_at <= as_of_date`；重现系统当时决策时还要校验 `ingested_at <= as_of_date`；存在修订时必须使用查询时点对应的历史版本。缺少必要时间字段或无法重建历史版本时，必须返回明确的 as-of 证据不足（`INSUFFICIENT_ASOF_EVIDENCE`），不得默认观测日当天可用，不得声称严格历史结果可复现，并阻止 FORMAL 准入。
 
 as-of 过滤必须同时作用于：因子收益系列、参考交易日历、原始指数收盘价、候选参考来源、收益率重建输入、MAD 历史窗口、波动率计算窗口和跨来源比较。参考日历必须先按 as-of 截断原始观测再构造，未来交易日不得改变历史日期的缺失判断。B4 候选基准库缺少发布/入库/修订历史，只能作参考比较，不能作为严格 FORMAL as-of 证明。
+
+检查码：
+
+- `ASOF001`：观测/可用时间/周期标签过滤合规；出现未来数据即 FAIL；
+- `ASOF002`：因子、原始来源、参考日历和候选来源的时间字段与修订历史证据完整度；证据不足为 WARNING，`as_of_evidence_status=INSUFFICIENT_ASOF_EVIDENCE`，独立阻断 FORMAL。

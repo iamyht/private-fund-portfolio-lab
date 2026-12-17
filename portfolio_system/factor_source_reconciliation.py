@@ -28,7 +28,10 @@ from .factor_quality_governance import (
 from .factor_quality_specs import FactorQualitySpec, factor_quality_spec
 from .factor_reconstruction import reconstruct_weekly_factor
 from .factor_sources import FACTOR_SOURCES
-from .time_availability import weekly_period_label
+from .time_availability import (
+    latest_completed_weekly_period_end,
+    weekly_period_label,
+)
 
 
 _CATEGORY = "SOURCE_RECONCILIATION"
@@ -78,6 +81,7 @@ def latest_candidate_input_labels(
     if reference_conn is None:
         return {}
     as_of = pd.Timestamp(as_of_date).normalize()
+    cutoff = latest_completed_weekly_period_end(as_of)
     result: dict[str, str] = {}
     try:
         for input_spec in spec.inputs:
@@ -89,7 +93,7 @@ def latest_candidate_input_labels(
                 """,
                 (
                     input_spec.benchmark_instrument_id,
-                    as_of.strftime("%Y-%m-%d"),
+                    cutoff.strftime("%Y-%m-%d"),
                 ),
             ).fetchone()
             if row is not None and row["latest_date"]:
@@ -607,6 +611,7 @@ def _candidate_daily_frame(
     as_of: pd.Timestamp,
 ) -> pd.DataFrame | None:
     frames: list[pd.Series] = []
+    cutoff = latest_completed_weekly_period_end(as_of).strftime("%Y-%m-%d")
     for input_spec in spec.inputs:
         rows = reference_conn.execute(
             """
@@ -617,7 +622,7 @@ def _candidate_daily_frame(
             """,
             (
                 input_spec.benchmark_instrument_id,
-                as_of.strftime("%Y-%m-%d"),
+                cutoff,
             ),
         ).fetchall()
         if not rows:

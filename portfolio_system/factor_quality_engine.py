@@ -1,4 +1,4 @@
-"""Phase 2B-3A factor quality-check engine and audit persistence.
+"""Phase 2B-3A/3B/3C-1 factor quality-check engine and audit persistence.
 
 This module only reads factor data and writes quality-audit tables.  It does
 not modify ``factor_return_series``, does not update factor_catalog quality
@@ -17,6 +17,7 @@ from typing import Any, Iterable
 import pandas as pd
 
 from .factor_anomaly import run_anomaly_checks
+from .factor_asof import run_as_of_checks
 from .factor_continuity import run_continuity_checks
 from .factor_coverage import run_coverage_checks
 from .factor_freshness import run_freshness_checks
@@ -28,6 +29,7 @@ from .factor_quality_common import (
     QualityCheckResult,
     QualityThresholds,
 )
+from .factor_quality_governance import INSUFFICIENT_ASOF_EVIDENCE
 from .factor_quality_specs import factor_quality_spec
 from .factor_reconstruction import raw_boundary_evidence
 from .factor_return_validation import run_return_validation_checks
@@ -145,7 +147,8 @@ def _load_factor_rows(
     rows = conn.execute(
         """
         SELECT rowid AS row_order, factor_code, observation_date,
-               period_start, period_end, available_at, return_value,
+               period_start, period_end, available_at, ingested_at,
+               return_value,
                return_type, frequency, source, source_series_id,
                construction_version, quality_flag, confidence, is_primary
         FROM factor_return_series
@@ -175,6 +178,10 @@ def _load_factor_rows(
         ]
     for item in payload:
         item["period_label"] = weekly_period_label(item["observation_date"])
+    as_of_text = as_of_date.strftime("%Y-%m-%d")
+    payload = [
+        item for item in payload if str(item["period_label"]) <= as_of_text
+    ]
     return payload
 
 
@@ -204,13 +211,13 @@ def _load_reference_calendar(
         [row["trade_date"] for row in rows],
         [row["close_value"] for row in rows],
         dict(catalog_row),
-        as_of_date=None,
+        as_of_date=as_of_date,
     )
     if observations.empty:
         raise ValueError(f"参考日历序列没有可用观测: {series_id}")
     _returns, details = weekly_return_frame(
         observations,
-        as_of_date=None,
+        as_of_date=as_of_date,
     )
     if details.empty:
         raise ValueError(f"参考日历序列无法生成周频日期: {series_id}")
@@ -221,16 +228,17 @@ def _load_reference_calendar(
     calendar["available_at"] = pd.to_datetime(
         calendar["available_at"]
     ).dt.normalize()
-    calendar = calendar.loc[
-        (calendar["period_end"] <= as_of_date)
-        & (calendar["available_at"] <= as_of_date)
-    ]
     calendar["period_end"] = pd.to_datetime(
         calendar["period_end"]
     ).dt.normalize()
     calendar["period_label"] = weekly_period_labels(
         calendar["period_end"]
     ).values
+    calendar = calendar.loc[
+        (calendar["period_end"] <= as_of_date)
+        & (calendar["available_at"] <= as_of_date)
+        & (calendar["period_label"] <= as_of_date.strftime("%Y-%m-%d"))
+    ]
     daily = observations.loc[
         (
             pd.to_datetime(observations["observation_date"]) <= as_of_date
@@ -248,6 +256,20 @@ def _load_reference_calendar(
             "period_end"
         ).drop_duplicates("period_end"),
         "daily_dates": daily_dates,
+        "source_series_id": series_id,
+        "availability_policy": _metadata.get("availability_policy"),
+        "availability_confidence": _metadata.get(
+            "availability_confidence"
+        ),
+        "availability_provenance": (
+            "POLICY_DERIVED_FROM_MARKET_SERIES_CATALOG"
+        ),
+        "source_catalog_imported_at": (
+            catalog_row["imported_at"]
+            if "imported_at" in catalog_row.keys()
+            else None
+        ),
+        "source_metadata": _metadata,
     }
 
 
@@ -439,6 +461,9 @@ def _factor_summary(
     coverage_check = next(
         (item for item in checks if item.check_code == "COV001"), None
     )
+    asof_check = next(
+        (item for item in checks if item.check_code == "ASOF002"), None
+    )
     latest = window["observed_dates"][-1] if window["observed_dates"] else None
     latest_label = (
         window["observed_labels"][-1]
@@ -482,9 +507,47 @@ def _factor_summary(
                 for item in checks
                 if item.result_status == "WARNING"
             ],
+            "as_of_evidence_status": (
+                asof_check.details.get("as_of_evidence_status")
+                if asof_check is not None
+                else None
+            ),
+            "as_of_evidence_completeness": (
+                asof_check.details.get("evidence_completeness")
+                if asof_check is not None
+                else None
+            ),
+            "as_of_evidence_reason_codes": (
+                list(asof_check.details.get("reason_codes", []))
+                if asof_check is not None
+                else []
+            ),
+            "system_replay_available": (
+                asof_check.details.get("system_replay_available")
+                if asof_check is not None
+                else None
+            ),
         }
     )
     return summary
+
+
+def _overall_as_of_evidence_status(
+    report_factors: dict[str, dict[str, Any]],
+) -> str:
+    statuses = [
+        item.get("as_of_evidence_status")
+        for item in report_factors.values()
+    ]
+    if not statuses:
+        return "NOT_AVAILABLE"
+    if any(status == INSUFFICIENT_ASOF_EVIDENCE for status in statuses):
+        return INSUFFICIENT_ASOF_EVIDENCE
+    if all(status == "VERIFIED" for status in statuses):
+        return "VERIFIED"
+    if any(status == "PARTIAL" for status in statuses):
+        return "PARTIAL"
+    return "NOT_AVAILABLE"
 
 
 def run_quality_checks(
@@ -499,7 +562,7 @@ def run_quality_checks(
     db: Path = OUT_DB,
     benchmark_db: Path | str | None = None,
 ) -> dict[str, Any]:
-    """Run Phase 2B-3A/3B quality checks and persist the audit."""
+    """Run Phase 2B-3A/3B/3C-1 quality checks and persist the audit."""
 
     check_type = str(check_type or "FULL").strip().upper()
     as_of = _parse_date(as_of_date, "as_of_date") or _today()
@@ -669,6 +732,16 @@ def run_quality_checks(
                     thresholds=thresholds,
                     rule_version=rule_version,
                 )
+                as_of_results = run_as_of_checks(
+                    write_conn,
+                    factor_code,
+                    rows,
+                    reference_payload,
+                    as_of,
+                    spec=spec,
+                    benchmark_db=benchmark_db,
+                    rule_version=rule_version,
+                )
                 factor_results = (
                     coverage_results
                     + continuity_results
@@ -676,6 +749,7 @@ def run_quality_checks(
                     + validation_results
                     + freshness_results
                     + reconciliation_results
+                    + as_of_results
                 )
                 results.extend(factor_results)
                 report_factors[factor_code] = _factor_summary(
@@ -705,6 +779,9 @@ def run_quality_checks(
                 "build_run_id": build_run_id,
                 "factors": report_factors,
                 "totals": summary,
+                "as_of_evidence_status": _overall_as_of_evidence_status(
+                    report_factors
+                ),
                 "quality_status_changed": False,
             }
             succeeded_at = _now()
@@ -871,7 +948,7 @@ def list_quality_runs(
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Run Phase 2B-3A/3B factor data quality checks."
+        description="Run Phase 2B-3A/3B/3C-1 factor data quality checks."
     )
     parser.add_argument("--run", action="store_true")
     parser.add_argument("--check-type", default="FULL")
