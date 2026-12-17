@@ -5,12 +5,19 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-QUALITY_RULE_VERSION = "2.1.0"
+QUALITY_RULE_VERSION = "2.1.1"
 QUALITY_CHECK_TYPES = ("FULL", "INCREMENTAL", "SINGLE_FACTOR")
 QUALITY_RUN_STATUSES = ("RUNNING", "SUCCESS", "FAILED")
 QUALITY_RESULT_STATUSES = ("PASS", "WARNING", "FAIL", "NOT_APPLICABLE")
 QUALITY_SEVERITIES = ("INFO", "WARNING", "ERROR")
-QUALITY_CATEGORIES = ("COVERAGE", "CONTINUITY")
+QUALITY_CATEGORIES = (
+    "COVERAGE",
+    "CONTINUITY",
+    "ANOMALY",
+    "RETURN_VALIDATION",
+    "FRESHNESS",
+    "SOURCE_RECONCILIATION",
+)
 
 # Each factor's expected weekly observation calendar is anchored to a governed
 # reference market series.  A-share factors use the all-share total-return
@@ -39,6 +46,25 @@ class QualityThresholds:
     sample_weeks_pass: int = 104
     sample_weeks_warning: int = 52
     source_trailing_warning: int = 1
+    # B1 anomaly-detection defaults (engineering defaults, not statistical
+    # standards; anomaly flags remain candidates for human review).
+    fixed_return_warning: float = 0.20
+    fixed_return_candidate_error: float = 0.35
+    mad_window: int = 52
+    mad_min_periods: int = 26
+    mad_zero_tolerance: float = 1e-15
+    mad_z_warning: float = 5.0
+    mad_z_candidate_error: float = 8.0
+    vol_short_window: int = 13
+    vol_long_window: int = 52
+    vol_zero_tolerance: float = 1e-15
+    vol_ratio_warning: float = 2.0
+    vol_ratio_candidate_error: float = 3.0
+    # B2 independent-return comparison.
+    return_validation_tolerance: float = 1e-8
+    # B3 weekly freshness thresholds, measured in expected W-FRI periods.
+    freshness_weekly_warning: int = 2
+    freshness_weekly_fail: int = 4
 
 
 QUALITY_THRESHOLDS = QualityThresholds()

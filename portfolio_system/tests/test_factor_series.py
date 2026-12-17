@@ -20,6 +20,7 @@ SERIES_SPECS = {
         "publish_date": "2011-08-02",
         "first_available_date": "2004-12-31",
         "weekly_growth": 0.005,
+        "return_type": "TR",
     },
     "NEODATA::CBA00201.CS": {
         "code": "CBA00201.CS",
@@ -27,6 +28,7 @@ SERIES_SPECS = {
         "publish_date": "2007-11-26",
         "first_available_date": "2001-12-31",
         "weekly_growth": 0.001,
+        "return_type": "TR",
     },
     "WIND::H00852.SH": {
         "code": "H00852.SH",
@@ -34,6 +36,7 @@ SERIES_SPECS = {
         "publish_date": "2014-10-17",
         "first_available_date": "2005-01-04",
         "weekly_growth": 0.010,
+        "return_type": "TR",
     },
     "WIND::8841431.WI": {
         "code": "8841431.WI",
@@ -41,6 +44,7 @@ SERIES_SPECS = {
         "publish_date": "2021-03-08",
         "first_available_date": "2010-01-04",
         "weekly_growth": 0.015,
+        "return_type": "TR_WIND_EQUAL",
     },
     "WIND::H20955.CSI": {
         "code": "H20955.CSI",
@@ -48,6 +52,7 @@ SERIES_SPECS = {
         "publish_date": "2017-05-26",
         "first_available_date": "2005-12-30",
         "weekly_growth": 0.003,
+        "return_type": "TR",
     },
 }
 
@@ -82,7 +87,7 @@ def insert_market_data(
                 spec["name"],
                 "A股",
                 "test",
-                "TR",
+                spec["return_type"],
                 "CNY",
                 spec["publish_date"],
                 spec["first_available_date"],

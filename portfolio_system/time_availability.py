@@ -126,6 +126,17 @@ def weekly_period_labels(values: Any) -> pd.Series:
     return dates.map(weekly_period_label)
 
 
+def latest_completed_weekly_period_end(value: Any) -> pd.Timestamp:
+    """Return the latest completed W-FRI period end on or before a date."""
+    parsed = pd.Timestamp(value).normalize()
+    if pd.isna(parsed):
+        raise ValueError("无效日期，无法计算最近完整周频周期")
+    period_end = parsed.to_period(WEEKLY_PERIOD_FREQUENCY).end_time.normalize()
+    if period_end > parsed:
+        period_end = period_end - pd.Timedelta(days=7)
+    return period_end
+
+
 def _date_series(values: Iterable[Any], count: int) -> pd.Series:
     if values is None:
         return pd.Series(pd.NaT, index=range(count), dtype="datetime64[ns]")

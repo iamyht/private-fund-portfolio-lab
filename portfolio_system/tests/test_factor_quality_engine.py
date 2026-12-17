@@ -30,6 +30,7 @@ class FactorQualityEngineTests(unittest.TestCase):
         conn.close()
         self.build = build_core_factor_series(db=self.db)
         self.factor_rows = self._count("factor_return_series")
+        self.benchmark_db = Path(self.tmp.name) / "missing_benchmark.db"
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -43,13 +44,16 @@ class FactorQualityEngineTests(unittest.TestCase):
 
     def test_full_quality_run_persists_checks_without_changing_factor_data(self):
         result = run_quality_checks(
-            as_of_date="2026-12-17", db=self.db
+            as_of_date=self.dates[-1].strftime("%Y-%m-%d"),
+            db=self.db,
+            benchmark_db=self.benchmark_db,
         )
         self.assertEqual(result["status"], "SUCCESS")
-        self.assertEqual(result["total_checks"], 60)
+        self.assertEqual(result["total_checks"], 110)
         self.assertEqual(result["failed_checks"], 0)
         self.assertEqual(result["warning_checks"], 0)
-        self.assertEqual(result["passed_checks"], 60)
+        self.assertEqual(result["passed_checks"], 85)
+        self.assertEqual(result["not_applicable_checks"], 25)
         self.assertEqual(result["report"]["quality_status_changed"], False)
 
         run = get_quality_run(result["quality_run_id"], db=self.db)
@@ -57,14 +61,21 @@ class FactorQualityEngineTests(unittest.TestCase):
         self.assertEqual(run["run_id"], self.build["run_id"])
         self.assertEqual(run["factor_code"], None)
         self.assertEqual(run["check_type"], "FULL")
-        self.assertEqual(len(run["checks"]), 60)
+        self.assertEqual(len(run["checks"]), 110)
         self.assertEqual(
             {item["check_category"] for item in run["checks"]},
-            {"COVERAGE", "CONTINUITY"},
+            {
+                "COVERAGE",
+                "CONTINUITY",
+                "ANOMALY",
+                "RETURN_VALIDATION",
+                "FRESHNESS",
+                "SOURCE_RECONCILIATION",
+            },
         )
         self.assertEqual(
             {item["rule_version"] for item in run["checks"]},
-            {"2.1.0"},
+            {"2.1.1"},
         )
         self.assertTrue(run["report_json"]["factors"]["MARKET"])
 
@@ -98,9 +109,13 @@ class FactorQualityEngineTests(unittest.TestCase):
             factor_codes=["MARKET"],
             as_of_date=cutoff,
             db=self.db,
+            benchmark_db=self.benchmark_db,
         )
-        self.assertEqual(result["total_checks"], 12)
+        self.assertEqual(result["total_checks"], 22)
         self.assertEqual(result["warning_checks"], 1)  # sample length
+        self.assertEqual(result["failed_checks"], 0)
+        self.assertEqual(result["passed_checks"], 16)
+        self.assertEqual(result["not_applicable_checks"], 5)
         run = get_quality_run(result["quality_run_id"], db=self.db)
         self.assertEqual(run["factor_code"], "MARKET")
         self.assertEqual(run["check_type"], "SINGLE_FACTOR")
@@ -113,16 +128,20 @@ class FactorQualityEngineTests(unittest.TestCase):
 
     def test_quality_runs_are_append_only_and_idempotent_per_call(self):
         first = run_quality_checks(
-            as_of_date="2026-12-17", db=self.db
+            as_of_date=self.dates[-1].strftime("%Y-%m-%d"),
+            db=self.db,
+            benchmark_db=self.benchmark_db,
         )
         second = run_quality_checks(
-            as_of_date="2026-12-17", db=self.db
+            as_of_date=self.dates[-1].strftime("%Y-%m-%d"),
+            db=self.db,
+            benchmark_db=self.benchmark_db,
         )
         self.assertNotEqual(
             first["quality_run_id"], second["quality_run_id"]
         )
         self.assertEqual(self._count("factor_quality_runs"), 2)
-        self.assertEqual(self._count("factor_quality_checks"), 120)
+        self.assertEqual(self._count("factor_quality_checks"), 220)
         self.assertEqual(self._count("factor_return_series"), self.factor_rows)
 
     def test_thursday_observation_in_weekly_period_uses_week_label(self):
@@ -175,8 +194,9 @@ class FactorQualityEngineTests(unittest.TestCase):
             conn.close()
         result = run_quality_checks(
             factor_codes=["MARKET"],
-            as_of_date="2026-12-17",
+            as_of_date=original.strftime("%Y-%m-%d"),
             db=self.db,
+            benchmark_db=self.benchmark_db,
         )
         self.assertEqual(result["failed_checks"], 0)
         self.assertEqual(result["warning_checks"], 0)
@@ -220,7 +240,11 @@ class FactorQualityEngineTests(unittest.TestCase):
         finally:
             conn.close()
         with self.assertRaises(sqlite3.IntegrityError):
-            run_quality_checks(as_of_date="2026-12-17", db=self.db)
+            run_quality_checks(
+                as_of_date="2026-12-17",
+                db=self.db,
+                benchmark_db=self.benchmark_db,
+            )
         conn = sqlite3.connect(self.db)
         try:
             conn.row_factory = sqlite3.Row

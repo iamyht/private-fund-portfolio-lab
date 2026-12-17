@@ -16,8 +16,10 @@ from typing import Any, Iterable
 
 import pandas as pd
 
+from .factor_anomaly import run_anomaly_checks
 from .factor_continuity import run_continuity_checks
 from .factor_coverage import run_coverage_checks
+from .factor_freshness import run_freshness_checks
 from .factor_quality_common import (
     QUALITY_CHECK_TYPES,
     QUALITY_RULE_VERSION,
@@ -26,6 +28,10 @@ from .factor_quality_common import (
     QualityCheckResult,
     QualityThresholds,
 )
+from .factor_quality_specs import factor_quality_spec
+from .factor_reconstruction import raw_boundary_evidence
+from .factor_return_validation import run_return_validation_checks
+from .factor_source_reconciliation import run_source_reconciliation_checks
 from .integrate import OUT_DB
 from .migrations import ensure_schema
 from .time_availability import (
@@ -491,8 +497,9 @@ def run_quality_checks(
     rule_version: str = QUALITY_RULE_VERSION,
     thresholds: QualityThresholds = QUALITY_THRESHOLDS,
     db: Path = OUT_DB,
+    benchmark_db: Path | str | None = None,
 ) -> dict[str, Any]:
-    """Run Phase 2B-3A coverage/continuity checks and persist the audit."""
+    """Run Phase 2B-3A/3B quality checks and persist the audit."""
 
     check_type = str(check_type or "FULL").strip().upper()
     as_of = _parse_date(as_of_date, "as_of_date") or _today()
@@ -613,7 +620,63 @@ def run_quality_checks(
                     thresholds=thresholds,
                     rule_version=rule_version,
                 )
-                factor_results = coverage_results + continuity_results
+                spec = factor_quality_spec(factor_code)
+                raw_evidence_lookup = None
+                if spec is not None:
+                    def raw_evidence_lookup(
+                        row: dict[str, Any],
+                        *,
+                        _conn: sqlite3.Connection = write_conn,
+                        _spec=spec,
+                    ) -> list[dict[str, Any]]:
+                        return raw_boundary_evidence(_conn, _spec, row)
+                anomaly_results = run_anomaly_checks(
+                    factor_code,
+                    rows,
+                    thresholds=thresholds,
+                    rule_version=rule_version,
+                    raw_evidence=raw_evidence_lookup,
+                )
+                validation_results = run_return_validation_checks(
+                    write_conn,
+                    factor_code,
+                    rows,
+                    factor_row,
+                    as_of,
+                    thresholds=thresholds,
+                    rule_version=rule_version,
+                )
+                freshness_results = run_freshness_checks(
+                    write_conn,
+                    factor_code,
+                    factor_row,
+                    rows,
+                    reference_series_id,
+                    reference_frame,
+                    as_of,
+                    benchmark_db=benchmark_db,
+                    thresholds=thresholds,
+                    rule_version=rule_version,
+                )
+                reconciliation_results = run_source_reconciliation_checks(
+                    write_conn,
+                    factor_code,
+                    factor_row,
+                    rows,
+                    as_of,
+                    benchmark_db=benchmark_db,
+                    observation_end=end,
+                    thresholds=thresholds,
+                    rule_version=rule_version,
+                )
+                factor_results = (
+                    coverage_results
+                    + continuity_results
+                    + anomaly_results
+                    + validation_results
+                    + freshness_results
+                    + reconciliation_results
+                )
                 results.extend(factor_results)
                 report_factors[factor_code] = _factor_summary(
                     factor_code,
@@ -808,7 +871,7 @@ def list_quality_runs(
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Run Phase 2B-3A factor data quality checks."
+        description="Run Phase 2B-3A/3B factor data quality checks."
     )
     parser.add_argument("--run", action="store_true")
     parser.add_argument("--check-type", default="FULL")
@@ -816,6 +879,7 @@ def main() -> None:
     parser.add_argument("--observation-start", default="")
     parser.add_argument("--observation-end", default="")
     parser.add_argument("--factor-codes", default="")
+    parser.add_argument("--benchmark-db", default="")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
     if not args.run:
@@ -827,6 +891,7 @@ def main() -> None:
         observation_start=args.observation_start or None,
         observation_end=args.observation_end or None,
         factor_codes=args.factor_codes or None,
+        benchmark_db=args.benchmark_db or None,
     )
     if args.json:
         print(json.dumps(payload, ensure_ascii=False, indent=2))
