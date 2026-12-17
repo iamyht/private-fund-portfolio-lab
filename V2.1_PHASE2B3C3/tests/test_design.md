@@ -15,6 +15,10 @@
   当前 `portfolio_system/tests` 335 项、根目录 `tests` 6 项，合计 341 项；
   详见 [`C3_2_3_DEVELOPMENT_GUIDE.md`](../C3_2_3_DEVELOPMENT_GUIDE.md)；
   验收记录见 [`V2.1_PHASE2B3C3_2_3_ACCEPTANCE.md`](../V2.1_PHASE2B3C3_2_3_ACCEPTANCE.md)
+- **C3-2-4 已验收：** 选项 B；CLI 独立模块；T432–T436 共 5 项已实现；
+  T401–T405 全链路及 remigration 保护共 6 项已实现；总测试 352 项；
+  详见 [`C3_2_4_DEVELOPMENT_GUIDE.md`](../C3_2_4_DEVELOPMENT_GUIDE.md)；
+  验收记录见 [`V2.1_PHASE2B3C3_2_4_ACCEPTANCE.md`](../V2.1_PHASE2B3C3_2_4_ACCEPTANCE.md)
 
 ## 1. 测试分层和文件规划
 
@@ -36,6 +40,8 @@
 | `factor_rating_fault_support.py` | C3-2-2 测试辅助：连接代理、最终状态快照、目录漂移构造 |
 | `test_factor_quality_rating_isolation.py` | 计划用于 C3-2-4 的历史隔离/无外部副作用回归 |
 | `test_factor_quality_rating_api.py` | C3-2-3 已实现（13 项）：T419–T431；T404 为总体验收 |
+| `test_factor_quality_rating_cli.py` | C3-2-4 已实现（5 项）：T432–T436 CLI 专项 |
+| `test_factor_quality_rating_c3_2_acceptance.py` | C3-2-4 已实现（6 项）：T401–T405 全链路 + Schema18 remigration 保护 |
 | C3-3 前端/API 测试 | T501–T503 |
 
 ## 2. 测试数据与环境原则
@@ -241,6 +247,36 @@ API/DB 一致性验收。
 已断言：GET 不计算评级、不修改数据库；历史解释不读取当前人工核验表；原始检查来自
 对应 `quality_run_id`；`stored_rating`、`effective_rating`、`run_status` 三者不混淆；
 不复用 QF010；生产库不迁移。C3-2-3 全量 341 项通过。
+
+### 7.4 C3-2-4 CLI 专项测试（已实现）
+
+文件：`test_factor_quality_rating_cli.py`，共 5 项 T432–T436，全部通过。
+
+| ID | 场景 | 验收重点 |
+|---|---|---|
+| T432 | CLI 参数解析 | 必填参数、非法参数、帮助信息 |
+| T433 | CLI 正常调用写入服务 | 成功返回运行 ID 和结果摘要 |
+| T434 | 计算失败/持久化失败/审计失败 | 错误传递；审计失败不伪装成正常失败运行 |
+| T435 | 不直接写表、不独立计算落库、不自动迁移 | 只委托 C3-2-1 写入服务 |
+| T436 | 重复执行 | 形成独立运行；不自动去重、不自动重试 |
+
+T401–T405 继续作为 C3-2 全链路总体验收，不能用 CLI 专项替代。
+CLI 模块为 `portfolio_system/factor_quality_rating_cli.py`，不把 `main()` 放进
+`factor_quality_rating_store.py`。
+
+### 7.5 C3-2-4 全链路验收测试（已实现）
+
+文件：`test_factor_quality_rating_c3_2_acceptance.py`，共 6 项：
+
+- T401 追加式历史/不可变保护端到端；
+- T402 新核验/新运行不重写旧运行；
+- T403 失败审计、无部分成功；
+- T404 API/数据库端到端一致；
+- T405 评级写入不改变非评级数据；
+- Schema18 remigration 保留评级历史（配合既有迁移测试覆盖 Schema17→18、
+  v18 失败回滚和 3,147 条收益保持）。
+
+最终全量：`portfolio_system/tests` 346 项 + 根目录 `tests` 6 项，合计 352 项通过。
 
 ## 8. C3-3 前端与回归
 

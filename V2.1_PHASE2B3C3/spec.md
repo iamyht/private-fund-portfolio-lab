@@ -1,22 +1,26 @@
 # Phase 2B-3C-3 C3 因子质量评级引擎规格
 
-- **状态：** C3-0 规则冻结；C3-1 已验收；C3-2-0 设计已验收；C3-2-1 已验收并独立提交；C3-2-2 已验收并独立提交；C3-2-3 已验收并独立提交；C3-2-4 未启动
+- **状态：** C3-0 规则冻结；C3-1 已验收；C3-2-0 设计已验收；C3-2-1 已验收并独立提交；C3-2-2 已验收并独立提交；C3-2-3 已验收并独立提交；C3-2-4 已验收并独立提交；C3-3/C4/C5 未启动
 - **评级规则版本：** `2.1.5`
 - **兼容质量规则版本：** `2.1.4`（保持不变，不在 C3 升级）
 - **权威规则文件：**
   [`rating_rules/factor_quality_rating_rules_v2_1_5.json`](rating_rules/factor_quality_rating_rules_v2_1_5.json)
   与运行副本 `portfolio_system/config/factor_quality_rating_rules_v2_1_5.json`
   （两份必须逐字节一致）
-- **代码基线：** C3-0 `c479ffe` / `v2.1-phase2b3c3-0-accepted`；C3-1 标签 `v2.1-phase2b3c3-1-accepted`；C3-2-1 标签 `v2.1-phase2b3c3-2-1-accepted`；C3-2-2 标签 `v2.1-phase2b3c3-2-2-accepted`；C3-2-3 标签 `v2.1-phase2b3c3-2-3-accepted`
+- **代码基线：** C3-0 `c479ffe` / `v2.1-phase2b3c3-0-accepted`；C3-1 标签 `v2.1-phase2b3c3-1-accepted`；C3-2-1 标签 `v2.1-phase2b3c3-2-1-accepted`；C3-2-2 标签 `v2.1-phase2b3c3-2-2-accepted`；C3-2-3 标签 `v2.1-phase2b3c3-2-3-accepted`；C3-2-4 标签 `v2.1-phase2b3c3-2-4-accepted`
 - **代码 Schema：** 18（C3-2-1 已实现，C3-2-2 未改变）；**生产 Schema：** 15（C3-2 不迁移）
 - **验收记录：** [`V2.1_PHASE2B3C3_0_ACCEPTANCE.md`](../V2.1_PHASE2B3C3_0_ACCEPTANCE.md)、
   [`V2.1_PHASE2B3C3_1_ACCEPTANCE.md`](../V2.1_PHASE2B3C3_1_ACCEPTANCE.md)、
   [`C3_2_0_SCHEMA18_REVIEW.md`](C3_2_0_SCHEMA18_REVIEW.md)（C3-2-0 设计评审与冻结决策）、
   [`V2.1_PHASE2B3C3_2_1_ACCEPTANCE.md`](../V2.1_PHASE2B3C3_2_1_ACCEPTANCE.md)、
   [`V2.1_PHASE2B3C3_2_2_ACCEPTANCE.md`](../V2.1_PHASE2B3C3_2_2_ACCEPTANCE.md)、
-  [`V2.1_PHASE2B3C3_2_3_ACCEPTANCE.md`](../V2.1_PHASE2B3C3_2_3_ACCEPTANCE.md)
+  [`V2.1_PHASE2B3C3_2_3_ACCEPTANCE.md`](../V2.1_PHASE2B3C3_2_3_ACCEPTANCE.md)、
+  [`V2.1_PHASE2B3C3_2_4_ACCEPTANCE.md`](../V2.1_PHASE2B3C3_2_4_ACCEPTANCE.md)
 - **C3-2-2 冻结指引：** [`C3_2_2_DEVELOPMENT_GUIDE.md`](C3_2_2_DEVELOPMENT_GUIDE.md)
 - **C3-2-3 冻结指引：** [`C3_2_3_DEVELOPMENT_GUIDE.md`](C3_2_3_DEVELOPMENT_GUIDE.md)
+- **C3-2-4 设计冻结：**
+  [`C3_2_4_SCOPE_REVIEW.md`](C3_2_4_SCOPE_REVIEW.md)、
+  [`C3_2_4_DEVELOPMENT_GUIDE.md`](C3_2_4_DEVELOPMENT_GUIDE.md)
 
 C3-0 只交付规则、映射、状态设计、配置校验和修订后的验收资料；不实现评级引擎、
 不新增评级表、不写入等级状态。
@@ -799,8 +803,8 @@ API 和界面测试。C3-2-1 最终新增 16 项持久化/迁移/提交前守护
 - 运行列表按 `rating_run_id DESC`，使用 `limit`/`offset`/`total`/`has_more`，默认
   `integrity_status=NOT_CHECKED`；运行详情返回轻量摘要和完整完整性；
 - 不新增独立完整性端点；GET 不写入、不计算、不迁移；Schema 15/缺表返回 503；
-- 生产仍为 Schema 15；未修改 Schema 18、C3-1 规则或 C3-2-2 语义；C3-2-4、C3-3、
-  C4/C5 未启动。
+- 生产仍为 Schema 15；未修改 Schema 18、C3-1 规则或 C3-2-2 语义；C3-2-4 设计随后
+  冻结（见第 21 节）；C3-3、C4/C5 未启动。
 - 实现文件：新增 `portfolio_system/factor_quality_rating_api.py`；在 `server.py`
   增加五个 GET 路由；在 `factor_quality_rating_store.py` 增加向后兼容的逐结果
   JSON 容错读取选项；新增 `test_factor_quality_rating_api.py`（13 项，T419–T431）；
@@ -810,4 +814,29 @@ API 和界面测试。C3-2-1 最终新增 16 项持久化/迁移/提交前守护
   `total`/`has_more`、运行详情摘要和 explain；
 - 全量回归：`portfolio_system/tests` 335 项 + 根目录 `tests` 6 项，合计 341 项通过；
 - C3-2-3 已验收并独立提交、推送，标签 `v2.1-phase2b3c3-2-3-accepted`；
-  生产仍为 Schema 15。C3-2-4、C3-3、C4/C5 未启动。
+  生产仍为 Schema 15。C3-2-4 已验收并独立提交；C3-3、C4/C5 未启动。
+
+## 21. C3-2-4 范围、设计与实现结果（2026-12-18，已验收）
+
+- 范围评审：[`C3_2_4_SCOPE_REVIEW.md`](C3_2_4_SCOPE_REVIEW.md)；
+- 开发指引：[`C3_2_4_DEVELOPMENT_GUIDE.md`](C3_2_4_DEVELOPMENT_GUIDE.md)；
+- 实施报告：[`C3_2_4_IMPLEMENTATION_REPORT.md`](C3_2_4_IMPLEMENTATION_REPORT.md)；
+- 验收记录：[`V2.1_PHASE2B3C3_2_4_ACCEPTANCE.md`](../V2.1_PHASE2B3C3_2_4_ACCEPTANCE.md)；
+- 状态：已验收并独立提交；基线为 C3-2-3 `b173906`；标签
+  `v2.1-phase2b3c3-2-4-accepted`；
+- 方案：选项 B，C3-2 最终验收 + 最小显式管理 CLI；
+- CLI：独立模块 `portfolio_system/factor_quality_rating_cli.py`，只调用
+  `create_factor_quality_rating_run`；不直接写评级表、不独立调用 C3-1 落库、
+  不自动迁移、不自动重试、不自动去重、不提供 HTTP 写路由、无后台调度；
+- 每次显式触发形成独立运行；审计失败必须明确报告，不伪装成正常失败运行；
+- 测试：`T432–T436` 为 CLI 专项测试；`T401–T405` 为 C3-2 全链路总体验收；
+- C3-2-4 同时完成迁移/回滚、历史隔离、全量回归、C3-2 最终验收；
+- 生产仍为 Schema 15；不迁移、不重启、不执行生产因子回归；C3-3/C4/C5 未启动；
+- 实现：新增独立 CLI `portfolio_system/factor_quality_rating_cli.py`；
+  新增 `test_factor_quality_rating_cli.py`（5 项 T432–T436）和
+  `test_factor_quality_rating_c3_2_acceptance.py`（6 项，T401–T405 全链路 +
+  Schema18 remigration 保留评级历史）；
+- 全量回归：`portfolio_system/tests` 346 项 + 根目录 `tests` 6 项，合计 352 项通过；
+- Schema 17→18 迁移、v18 失败回滚和 3,147 条收益保持由既有迁移测试继续覆盖；
+- C3-2-4 已验收并独立提交、推送，标签 `v2.1-phase2b3c3-2-4-accepted`；
+  C3-3、C4、C5 未启动；生产仍为 Schema 15。

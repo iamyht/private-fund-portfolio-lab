@@ -53,7 +53,7 @@
 - [x] 确认评级不读取 `factor_catalog.quality_status`，不修改因子序列/检查/核验/快照/状态
 - [x] 复核规则配置与代码行为一致；全量回归并提交 C3-1
 
-## C3-2 持久化与只读 API（C3-2-0、C3-2-1、C3-2-2、C3-2-3 已验收）
+## C3-2 持久化与只读 API（C3-2-0、C3-2-1、C3-2-2、C3-2-3、C3-2-4 已验收）
 
 C3-2-0 于 2026-12-17 原则性验收通过，六项冻结决策全部同意，第 5 项按故障边界修订；
 详见 [`C3_2_0_SCHEMA18_REVIEW.md`](C3_2_0_SCHEMA18_REVIEW.md)。
@@ -142,11 +142,25 @@ C3-2-3 实现文件：`factor_quality_rating_api.py`、`server.py`（五个 GET 
 C3-2-3 已验收并独立提交、推送，标签 `v2.1-phase2b3c3-2-3-accepted`；
 C3-2-4 未启动。
 
-### C3-2-4 完整回归与验收（待启动）
+### C3-2-4 完整回归与验收（验收通过；独立提交并打标签）
 
-- [ ] 实现 T401–T405 完整测试、端到端测试、迁移与回滚测试、历史追溯与隔离回归
-- [ ] 验证不改变 `factor_catalog.quality_status`、C4 快照、收益序列
-- [ ] 全量回归；C3-2 验收与独立提交（Schema 18 只进入代码/测试，不迁移生产）
+范围评审见 [`C3_2_4_SCOPE_REVIEW.md`](C3_2_4_SCOPE_REVIEW.md)；
+开发指引见 [`C3_2_4_DEVELOPMENT_GUIDE.md`](C3_2_4_DEVELOPMENT_GUIDE.md)。
+实施报告见 [`C3_2_4_IMPLEMENTATION_REPORT.md`](C3_2_4_IMPLEMENTATION_REPORT.md)。
+验收记录见 [`V2.1_PHASE2B3C3_2_4_ACCEPTANCE.md`](../V2.1_PHASE2B3C3_2_4_ACCEPTANCE.md)。
+
+- [x] 实现独立 CLI 模块 `portfolio_system/factor_quality_rating_cli.py`；
+  只调用 `create_factor_quality_rating_run`，不直接写表、不独立计算落库、不自动迁移
+- [x] 实现 CLI 专项测试 T432–T436（参数/成功/失败/绕过保护/重复执行）
+- [x] 实现 T401–T405 完整测试、端到端测试、迁移与回滚测试、历史追溯与隔离回归；
+  CLI 专项不能替代总体验收
+- [x] 验证不改变 `factor_catalog.quality_status`、C4 快照、收益序列
+- [x] 全量回归已完成；最终验收、独立提交（Schema 18 只进入代码/测试，不迁移生产）
+
+C3-2-4 实现 5 项 CLI 测试和 6 项 C3-2 验收测试；全量
+`portfolio_system/tests` 346 项 + 根目录 `tests` 6 项，合计 352 项通过。
+C3-2-4 已验收并独立提交、推送，标签 `v2.1-phase2b3c3-2-4-accepted`；
+C3-3、C4、C5 未启动。
 
 ### C3-2 约束
 
