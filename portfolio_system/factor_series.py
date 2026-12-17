@@ -21,6 +21,7 @@ from .factor_sources import FACTOR_SOURCE_REGISTRY_VERSION
 from .integrate import OUT_DB
 from .migrations import ensure_schema
 from .time_availability import (
+    WEEKLY_PERIOD_FREQUENCY,
     market_series_observations,
     normalize_as_of_date,
 )
@@ -223,18 +224,18 @@ def _compute_factor_frame(
     ).reindex(values.index)
 
     weekly_levels = (
-        values.resample("W-FRI").last().dropna(how="any")
+        values.resample(WEEKLY_PERIOD_FREQUENCY).last().dropna(how="any")
     )
     if len(weekly_levels) < 2:
         raise ValueError(f"因子输入不足以形成周收益: {factor_code}")
     weekly_last_date = (
         pd.Series(values.index, index=values.index)
-        .resample("W-FRI")
+        .resample(WEEKLY_PERIOD_FREQUENCY)
         .max()
         .reindex(weekly_levels.index)
     )
     weekly_availability = (
-        availability.resample("W-FRI")
+        availability.resample(WEEKLY_PERIOD_FREQUENCY)
         .last()
         .reindex(weekly_levels.index)
         .max(axis=1)

@@ -110,6 +110,22 @@ def _iso(value: pd.Timestamp | None) -> str | None:
     return value.strftime("%Y-%m-%d") if value is not None else None
 
 
+def weekly_period_label(value: Any) -> str:
+    """Return the canonical W-FRI period label for one observation date."""
+    parsed = pd.Timestamp(value)
+    if pd.isna(parsed):
+        raise ValueError("无效日期，无法生成周频标签")
+    return parsed.to_period(WEEKLY_PERIOD_FREQUENCY).strftime("%Y-%m-%d")
+
+
+def weekly_period_labels(values: Any) -> pd.Series:
+    """Vectorised canonical W-FRI period labels, preserving Series index."""
+    dates = pd.to_datetime(values)
+    if not isinstance(dates, pd.Series):
+        dates = pd.Series(dates)
+    return dates.map(weekly_period_label)
+
+
 def _date_series(values: Iterable[Any], count: int) -> pd.Series:
     if values is None:
         return pd.Series(pd.NaT, index=range(count), dtype="datetime64[ns]")

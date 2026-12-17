@@ -14,7 +14,7 @@ from .factor_definitions import (
 from .factor_sources import FACTOR_SOURCES
 from .strategy_taxonomy import STRATEGY_TYPES, TAXONOMY_VERSION
 
-CURRENT_SCHEMA_VERSION = 15
+CURRENT_SCHEMA_VERSION = 16
 
 
 EXTRA_PRODUCT_METRIC_COLUMNS = {
@@ -889,6 +889,73 @@ def ensure_schema(conn: sqlite3.Connection) -> int:
         );
         CREATE INDEX IF NOT EXISTS idx_factor_data_runs_created
           ON factor_data_runs(created_at DESC);
+        CREATE TABLE IF NOT EXISTS factor_quality_runs(
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          run_id INTEGER,
+          factor_code TEXT,
+          check_type TEXT NOT NULL,
+          as_of_date TEXT NOT NULL,
+          observation_start TEXT,
+          observation_end TEXT,
+          rule_version TEXT NOT NULL,
+          status TEXT NOT NULL,
+          started_at TEXT NOT NULL,
+          completed_at TEXT,
+          total_checks INTEGER NOT NULL DEFAULT 0,
+          passed_checks INTEGER NOT NULL DEFAULT 0,
+          warning_checks INTEGER NOT NULL DEFAULT 0,
+          failed_checks INTEGER NOT NULL DEFAULT 0,
+          report_json TEXT,
+          error_message TEXT,
+          FOREIGN KEY(run_id) REFERENCES factor_data_runs(run_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_factor_quality_runs_asof_status
+          ON factor_quality_runs(as_of_date, status);
+        CREATE INDEX IF NOT EXISTS idx_factor_quality_runs_factor_started
+          ON factor_quality_runs(factor_code, started_at);
+        CREATE TABLE IF NOT EXISTS factor_quality_checks(
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          quality_run_id INTEGER NOT NULL,
+          factor_code TEXT NOT NULL,
+          check_code TEXT NOT NULL,
+          check_category TEXT NOT NULL,
+          severity TEXT NOT NULL,
+          result_status TEXT NOT NULL,
+          actual_value REAL,
+          expected_value REAL,
+          affected_count INTEGER NOT NULL DEFAULT 0,
+          affected_dates_json TEXT,
+          details_json TEXT,
+          rule_version TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          UNIQUE(quality_run_id, factor_code, check_code),
+          FOREIGN KEY(quality_run_id) REFERENCES factor_quality_runs(id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_factor_quality_checks_run_factor
+          ON factor_quality_checks(quality_run_id, factor_code);
+        CREATE INDEX IF NOT EXISTS idx_factor_quality_checks_code_status
+          ON factor_quality_checks(check_code, result_status);
+        CREATE TABLE IF NOT EXISTS factor_quality_snapshots(
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          factor_code TEXT NOT NULL,
+          quality_run_id INTEGER NOT NULL,
+          series_version TEXT,
+          quality_status TEXT NOT NULL,
+          coverage_ratio REAL,
+          freshness_days INTEGER,
+          missing_count INTEGER NOT NULL DEFAULT 0,
+          duplicate_count INTEGER NOT NULL DEFAULT 0,
+          anomaly_count INTEGER NOT NULL DEFAULT 0,
+          lookahead_safe INTEGER NOT NULL DEFAULT 0,
+          quality_summary_json TEXT,
+          created_at TEXT NOT NULL,
+          UNIQUE(quality_run_id, factor_code),
+          FOREIGN KEY(quality_run_id) REFERENCES factor_quality_runs(id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_factor_quality_snapshots_factor_created
+          ON factor_quality_snapshots(factor_code, created_at);
+        CREATE INDEX IF NOT EXISTS idx_factor_quality_snapshots_run
+          ON factor_quality_snapshots(quality_run_id);
         """
     )
     taxonomy_now = _now()
@@ -1222,6 +1289,24 @@ def ensure_schema(conn: sqlite3.Connection) -> int:
             "INSERT INTO migration_log(version,status,details,logged_at) VALUES(15,'success',?,?)",
             (
                 "Added factor source registry, data runs, and definition/series/quality status columns",
+                _now(),
+            ),
+        )
+    already = conn.execute(
+        "SELECT 1 FROM schema_version WHERE version=16"
+    ).fetchone()
+    if not already:
+        conn.execute(
+            "INSERT INTO schema_version VALUES(16,?,?)",
+            (
+                _now(),
+                "V2.1 Phase 2B-3 factor data quality audit foundation",
+            ),
+        )
+        conn.execute(
+            "INSERT INTO migration_log(version,status,details,logged_at) VALUES(16,'success',?,?)",
+            (
+                "Added factor quality runs, checks and snapshots with rule-version audit",
                 _now(),
             ),
         )

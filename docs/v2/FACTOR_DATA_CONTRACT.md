@@ -4,7 +4,7 @@
 - **合同版本：** `v2.1-factor-catalog-1.1`
 - **因子序列构造版本：** `v2.1-factor-series-1.0`
 - **数据源登记版本：** `v2.1-factor-sources-1.0`
-- **数据库 schema：** 15
+- **代码数据库 schema：** 16（Phase 2B-3A 质量审计基础；生产库待 2B-3D 验收迁移，当前为 15）
 - **应用版本：** `2.1.0-dev.3`
 - **审计日期：** 2026-12-17
 
@@ -164,3 +164,9 @@ Phase 2B-1/2 只从已治理的 `market_series` 构建以下 5 条序列，使�
 3. `quality_status` 必须由 Phase 2B-3 的质量检查、覆盖率矩阵、历史一致性检查、未来扰动测试和新鲜度检查后更新；
 4. 只有 `GOVERNED` 来源且 `allowed_for_formal=1` 才能构建正式因子序列；代理因子只能写明研究预览；
 5. 股票级数据、行业正式来源、宽基商品、趋势代理和无风险收益仍按 `data_requirements` 跟踪。
+
+## 8. Phase 2B-3A 质量审计增补
+
+代码已准备 schema 16 的三张质量审计表（`factor_quality_runs`、`factor_quality_checks`、`factor_quality_snapshots`）和只读因子数据质量引擎；生产库尚未迁移。2B-3A 只实现覆盖率与连续性规则，不更新 `factor_catalog.quality_status`，不写入快照，不进行异常/计算/新鲜度/as-of/跨来源检查。规则合同见 `docs/v2/quality_rules/COVERAGE_RULES.md` 和 `docs/v2/quality_rules/CONTINUITY_RULES.md`，阶段结果见 `V2.1_PHASE2B3A_QUALITY_FOUNDATION.md`。
+
+2B-3A 的质量引擎按 W-FRI 周期标签核对周频覆盖和频率；当前 `factor_return_series` 没有独立 `period_label` 字段，标签由 `factor_series` 和 `factor_quality_engine` 统一调用 `time_availability.weekly_period_label` / `weekly_period_labels` 从 `observation_date` 推导，并在质量摘要中同时保留实际观测日与周期标签。若要求在因子表中单独持久化周标签，需要另行批准结构变更。

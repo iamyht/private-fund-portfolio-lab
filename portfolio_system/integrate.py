@@ -77,6 +77,9 @@ PRESERVED_EXTENSION_TABLES = (
     "factor_return_series",
     "factor_data_sources",
     "factor_data_runs",
+    "factor_quality_runs",
+    "factor_quality_checks",
+    "factor_quality_snapshots",
 )
 
 SOURCE_DBS = {
