@@ -53,14 +53,54 @@
 - [x] 确认评级不读取 `factor_catalog.quality_status`，不修改因子序列/检查/核验/快照/状态
 - [x] 复核规则配置与代码行为一致；全量回归并提交 C3-1
 
-## C3-2 持久化与 API（C3-1 已验收，尚未开始）
+## C3-2 持久化与只读 API（C3-2-0、C3-2-1 已验收；C3-2-2 待启动）
 
-- [ ] 提出并实现 Schema 18：`factor_quality_rating_runs`、`factor_quality_rating_results`（字段见 spec 第 12 节）
-- [ ] 结果表保存本次采用的 `review_evidence_json`；人工核验和原始检测证据分表保留
-- [ ] 运行/结果表阻断 UPDATE/DELETE 的触发器；验证历史追加式
-- [ ] 同一事务写入运行和结果；失败运行/部分失败明确记录，不能产生部分成功假象
-- [ ] 持久化独立证据字段、版本来源和 data_digest
-- [ ] 保存前校验摘要；读取/解释时复算，QF010 不一致不返回 PASS
+C3-2-0 于 2026-12-17 原则性验收通过，六项冻结决策全部同意，第 5 项按故障边界修订；
+详见 [`C3_2_0_SCHEMA18_REVIEW.md`](C3_2_0_SCHEMA18_REVIEW.md)。
+
+### C3-2-0 Schema 18 设计（已验收）
+
+- [x] 冻结 Schema 18：`factor_quality_rating_runs`、`factor_quality_rating_results` 分表、一对多
+- [x] 冻结字段归属：运行级字段只存运行表，结果保存五类计数、JSON 证据、独立证据字段和 `data_digest`
+- [x] 冻结新增 `factor_series_status`，保证 C3-1 `data_digest` 历史可复核
+- [x] 冻结完整保存 `review_evidence_json`，不保存独立 `checks_json`；原始检查继续由质量运行提供
+- [x] 冻结持久化范围为质量运行范围：多因子保存 13 个结果，单因子保存 1 个结果
+- [x] 冻结不按 `input_digest` 去重；每次管理触发形成独立运行
+- [x] 冻结数据库/API 使用 `rating` 命名
+- [x] 冻结失败类型：`RATING_COMPUTATION_FAILED`、`RATING_PERSISTENCE_FAILED`、`RATING_AUDIT_PERSISTENCE_FAILED`
+- [x] 写入四项数据库约束：组合外键、`FAILED` 零结果、`SUCCESS`/`PARTIAL` 完整结果集、两表不可变与间接路径
+- [x] 冻结迁移前备份、迁移后核验、只数据前允许回滚、产生评级数据后禁止破坏性回滚
+
+### C3-2-1 持久化服务（已验收，独立提交标签 `v2.1-phase2b3c3-2-1-accepted`）
+
+- [x] 实现 Schema 18 迁移：两表、索引、触发器、版本记录；Schema 17→18 增量、幂等
+- [x] 实现评级运行和结果写入服务，范围由质量运行 `factor_code` 确定
+- [x] 正常运行及全部结果同一事务提交；任一结果插入失败完整回滚
+- [x] 实现失败类型和独立 `FAILED` 审计；审计成功/失败两条路径均可区分
+- [x] 实现运行范围、结果集合、五类计数、版本、JSON 和摘要的保存前校验
+- [x] 保存前复核 `data_digest` / `input_digest`；读取复核使用存储的完整核验证据
+- [x] 实现最小读取/校验服务，支持旧评级读取不依赖当前人工核验表状态
+- [x] 实现数据库级不可变：UPDATE/DELETE 阻断、`INSERT OR REPLACE` 防护、组合外键和零结果保护
+- [x] 专项测试：同摘要双运行、13 因子单因子失败、结果写入失败回滚、审计成功/失败、外键拒绝、
+  UPDATE/DELETE/REPLACE/外键路径、旧评级读取隔离、Schema 17→18 保留 3,147 条收益数据及摘要
+- [x] 全量回归并汇报 C3-2-1；Schema 18 只进入代码/测试，不迁移生产
+
+C3-2-1 验收阶段为 14 项测试（持久化 12、迁移 2），全量 304 项；提交收尾三项核对
+追加 2 项基线守护测试（C3 连接 foreign_keys、Schema 18 结构清单），最终 16 项
+（持久化 13、迁移 3）；全量回归 `portfolio_system/tests` 300 项、根目录 `tests` 6 项，
+合计 306 项通过。C3-2-2/3/4 未启动。
+
+### C3-2-2 不可变与异常恢复（待启动）
+
+- [ ] 故障恢复专项加固：SQLite 锁、连接失效、数据库不可用、磁盘异常、崩溃边界、
+  主事务/独立审计事务隔离和审计可见性
+- [ ] 不可变完整性测试深化：在 C3-2-1 已实现的触发器、`INSERT OR REPLACE` 防护、
+  组合外键和 FAILED 零结果基础上，验证级联/外键/间接路径不能绕过保护；不重复实现触发器
+- [ ] 并发写入、边界场景、异常路径和事务失败后的恢复行为测试
+- [ ] 不重新设计 Schema 18，不重写 C3-2-1 已验收的写入服务，不迁移生产
+
+### C3-2-3 只读 API（待启动）
+
 - [ ] 实现只读 API：
   - `/api/v5/factors/quality-ratings`
   - `/api/v5/factors/{factor_id}/quality-rating`
@@ -68,9 +108,19 @@
   - `/api/v5/factors/quality-ratings/runs/{run_id}`
   - `/api/v5/factors/{factor_id}/quality-rating/explain`
 - [ ] 提供后台服务/明确授权的管理触发方式（不得通过 GET 隐式写入）
-- [ ] 实现 T401–T405 持久化、不可变性、隔离、API/DB 一致性测试
+- [ ] 读取/解释时摘要复核，QF010 不一致不返回 PASS
+- [ ] 实现 T401–T405 中 API/DB 一致性及历史/解释测试
+
+### C3-2-4 完整回归与验收（待启动）
+
+- [ ] 实现 T401–T405 完整测试、端到端测试、迁移与回滚测试、历史追溯与隔离回归
 - [ ] 验证不改变 `factor_catalog.quality_status`、C4 快照、收益序列
-- [ ] 全量回归并提交 C3-2（Schema 18 只进入代码/测试，不迁移生产）
+- [ ] 全量回归；C3-2 验收与独立提交（Schema 18 只进入代码/测试，不迁移生产）
+
+### C3-2 约束
+
+- [x] 生产库保持 Schema 15；本阶段不迁移、不重启、不执行生产因子回归
+- [x] C3-2-1 之后才进入 C3-2-2/C3-2-3/C3-2-4；不启动 C3-3、C4、C5
 
 ## C3-3 前端与验收（C3-2 验收后开始）
 

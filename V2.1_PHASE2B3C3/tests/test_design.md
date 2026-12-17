@@ -6,6 +6,8 @@
 - **总目标：** C3 结束前新增不少于 35 项测试；覆盖 T301–T335、所有硬性规则分支、
   证据/状态矩阵、历史人工核验 as-of、历史不可变、多因子隔离、API/DB 一致性和前端展示
 - **C3-1 强制新增：** T358–T365 历史人工核验 as-of 过滤测试，不得推迟到 C5
+- **C3-2-1 已实现：** 持久化服务 13 项、Schema 17→18 迁移 3 项，共 16 项；
+  当前 `portfolio_system/tests` 300 项、根目录 `tests` 6 项，合计 306 项
 
 ## 1. 测试分层和文件规划
 
@@ -19,6 +21,8 @@
 | `test_factor_quality_rating_hard_fail.py` | T311–T317、T336–T343、T366 |
 | `test_factor_quality_rating_evidence.py` | T318–T328、T344–T351、T358–T365、T367 |
 | `test_factor_quality_rating_state_transitions.py` | T329–T335、T357 |
+| `test_factor_quality_rating_persistence.py` | C3-2-1 已实现（13 项）：写入服务、范围/结果完整性、摘要校验、失败类型、审计、数据库约束、连接 FK 配置 |
+| `test_factor_quality_rating_migration.py` | C3-2-1 已实现（3 项）：Schema 17→18、3,147 条因子收益数据与摘要保持、失败回滚、结构清单/幂等 |
 | `test_factor_quality_rating_immutability.py` | T401–T403（C3-2） |
 | `test_factor_quality_rating_isolation.py` | T353、T354、T405（C3-1/C3-2） |
 | `test_factor_quality_rating_api.py` | T404（C3-2） |
@@ -155,6 +159,33 @@
 | T403 | 事务与失败记录 | 结果写入失败时无部分成功；失败/部分失败运行明确记录，查询不伪造成功 |
 | T404 | API/DB 一致性 | GET 列表、单因子、运行列表、运行详情、解释端点与数据库一致；只读、不改写 |
 | T405 | 无外部副作用 | 评级写入不改变 factor_catalog.quality_status、C4 快照、收益序列、现有质量运行/检查/核验 |
+
+### 7.1 C3-2-1 已实现的持久化测试
+
+`test_factor_quality_rating_persistence.py`（13 项）：
+
+- 相同 `input_digest` 连续两次形成两条独立运行；
+- 13 因子批次中单因子计算异常仍保存 13 条结果，异常因子 `UNASSESSED`、运行 `PARTIAL`；
+- 结果插入失败时主事务完全回滚，独立写入零结果 `FAILED` 审计；
+- 独立审计写入也失败时返回 `RATING_AUDIT_PERSISTENCE_FAILED`，不伪称审计已形成；
+- 父运行与子结果的 `quality_run_id` 不一致时数据库拒绝；组合外键/因子关联保护存在；
+- 运行/结果 UPDATE、DELETE、`INSERT OR REPLACE`、父级删除和外键间接路径均被拒绝；
+- 旧评级读取/摘要复核不依赖当前人工核验表状态；
+- 单因子质量运行只保存 1 条结果，并拒绝其他因子结果；
+- 计算级 `FAILED` 运行零结果、失败摘要带 `RATING_COMPUTATION_FAILED`；
+- 保存前 `data_digest` 不一致时拒绝成功结果并进入失败审计；
+- Schema 17 下写入服务拒绝运行，不自动迁移；
+- 评级写入不改变因子收益、质量运行/检查/核验/快照和目录质量状态；
+- C3-2 写入/读取、C3-1 引擎/评级读取和核验解析连接均启用 `PRAGMA foreign_keys=ON`。
+
+`test_factor_quality_rating_migration.py`（3 项）：
+
+- Schema 17→18 升级前后保留 3,147 条因子收益数据及其确定性摘要，既有目录状态不变；
+- v18 DDL 中途失败时表、触发器、版本行和 `user_version` 全部回滚；
+- Schema 18 字段、约束、10 个触发器、6 个索引、外键和重复迁移幂等与冻结结构一致。
+
+T401–T405 的完整不可变、隔离与 API 一致性仍由 C3-2-2/C3-2-4 继续完成；
+C3-2-1 已覆盖其中持久化、失败恢复、数据库约束和旧历史读取部分。
 
 ## 8. C3-3 前端与回归
 

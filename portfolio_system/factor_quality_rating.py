@@ -1754,15 +1754,27 @@ def _dedupe_and_sort_items(
     )
 
 
-def _factor_data_digest(
+def build_factor_rating_data_digest(
     *,
-    context: _RatingContext,
-    factor_code: str,
-    rules: RatingRuleSet,
+    factor_id: str,
+    as_of_date: str,
+    quality_run_id: int,
+    quality_rule_version: str,
+    rating_rule_version: str,
+    factor_definition_version: str | None,
+    construction_version: str | None,
+    factor_series_status: Any,
     checks: Sequence[Mapping[str, Any]],
     review_evidence: Sequence[Mapping[str, Any]],
-    factor_row: Mapping[str, Any],
 ) -> str:
+    """Build the canonical C3-1 data digest from stored evidence.
+
+    This is a pure digest helper used by C3-2 write-time and read-time
+    verification.  It deliberately accepts the stored review evidence rather
+    than resolving the current review table, so later reviews cannot change a
+    historical rating's digest.
+    """
+
     check_payload: list[dict[str, Any]] = []
     for check in checks:
         details, valid = _check_details(check)
@@ -1780,7 +1792,7 @@ def _factor_data_digest(
         affected_dates = check.get("affected_dates")
         check_payload.append(
             {
-                "factor_code": str(check.get("factor_code") or factor_code),
+                "factor_code": str(check.get("factor_code") or factor_id),
                 "check_code": check.get("check_code"),
                 "check_category": check.get("check_category"),
                 "severity": check.get("severity"),
@@ -1809,18 +1821,75 @@ def _factor_data_digest(
         )
     )
     payload = {
-        "factor_id": factor_code,
-        "as_of_date": context.as_of_text,
-        "quality_run_id": int(context.run["id"]),
-        "quality_rule_version": context.quality_rule_version,
-        "rating_rule_version": context.rating_rule_version,
-        "factor_definition_version": context.factor_definition_version,
-        "construction_version": context.construction_version,
-        "factor_series_status": factor_row.get("series_status"),
+        "factor_id": factor_id,
+        "as_of_date": as_of_date,
+        "quality_run_id": int(quality_run_id),
+        "quality_rule_version": quality_rule_version,
+        "rating_rule_version": rating_rule_version,
+        "factor_definition_version": factor_definition_version,
+        "construction_version": construction_version,
+        "factor_series_status": factor_series_status,
         "checks": check_payload,
         "anomaly_review_evidence": review_payload,
     }
     return _digest_with_prefix(payload)
+
+
+def build_factor_rating_input_digest(
+    *,
+    as_of_date: str,
+    quality_run_id: int,
+    quality_rule_version: str,
+    rating_rule_version: str,
+    results: Sequence[Mapping[str, Any]],
+) -> str:
+    """Build the C3-1 run-level input digest from factor data digests.
+
+    The accepted batch envelope uses this exact payload.  C3-2 also uses it for
+    a single-factor quality run with a one-element result list, and for no-result
+    failure runs.
+    """
+
+    payload = {
+        "as_of_date": as_of_date,
+        "quality_run_id": int(quality_run_id),
+        "quality_rule_version": quality_rule_version,
+        "rating_rule_version": rating_rule_version,
+        "factor_data_digests_sorted": sorted(
+            [
+                {
+                    "factor_id": str(result["factor_id"]),
+                    "data_digest": str(result["data_digest"]),
+                }
+                for result in results
+            ],
+            key=lambda item: item["factor_id"],
+        ),
+    }
+    return _digest_with_prefix(payload)
+
+
+def _factor_data_digest(
+    *,
+    context: _RatingContext,
+    factor_code: str,
+    rules: RatingRuleSet,
+    checks: Sequence[Mapping[str, Any]],
+    review_evidence: Sequence[Mapping[str, Any]],
+    factor_row: Mapping[str, Any],
+) -> str:
+    return build_factor_rating_data_digest(
+        factor_id=factor_code,
+        as_of_date=context.as_of_text,
+        quality_run_id=int(context.run["id"]),
+        quality_rule_version=context.quality_rule_version,
+        rating_rule_version=context.rating_rule_version,
+        factor_definition_version=context.factor_definition_version,
+        construction_version=context.construction_version,
+        factor_series_status=factor_row.get("series_status"),
+        checks=checks,
+        review_evidence=review_evidence,
+    )
 
 
 def _final_rating(
@@ -2175,23 +2244,13 @@ def _batch_input_digest(
     context: _RatingContext,
     results: Sequence[Mapping[str, Any]],
 ) -> str:
-    payload = {
-        "as_of_date": context.as_of_text,
-        "quality_run_id": int(context.run["id"]),
-        "quality_rule_version": context.quality_rule_version,
-        "rating_rule_version": context.rating_rule_version,
-        "factor_data_digests_sorted": sorted(
-            [
-                {
-                    "factor_id": str(result["factor_id"]),
-                    "data_digest": str(result["data_digest"]),
-                }
-                for result in results
-            ],
-            key=lambda item: item["factor_id"],
-        ),
-    }
-    return _digest_with_prefix(payload)
+    return build_factor_rating_input_digest(
+        as_of_date=context.as_of_text,
+        quality_run_id=int(context.run["id"]),
+        quality_rule_version=context.quality_rule_version,
+        rating_rule_version=context.rating_rule_version,
+        results=results,
+    )
 
 
 def _rules_unavailable_context(
@@ -2320,6 +2379,7 @@ def _open_readonly(db: str | Path) -> sqlite3.Connection:
         path.as_uri() + "?mode=ro", uri=True, timeout=30
     )
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys=ON")
     return conn
 
 

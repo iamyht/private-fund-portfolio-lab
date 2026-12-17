@@ -14,7 +14,234 @@ from .factor_definitions import (
 from .factor_sources import FACTOR_SOURCES
 from .strategy_taxonomy import STRATEGY_TYPES, TAXONOMY_VERSION
 
-CURRENT_SCHEMA_VERSION = 17
+CURRENT_SCHEMA_VERSION = 18
+
+
+SCHEMA_18_DDL: tuple[str, ...] = (
+    """
+    CREATE TABLE IF NOT EXISTS factor_quality_rating_runs(
+      rating_run_id INTEGER PRIMARY KEY AUTOINCREMENT,
+      as_of_date TEXT NOT NULL
+        CHECK(length(as_of_date)=10 AND date(as_of_date)=as_of_date),
+      quality_run_id INTEGER NOT NULL CHECK(quality_run_id>0),
+      rating_rule_version TEXT NOT NULL
+        CHECK(length(trim(rating_rule_version))>0),
+      quality_rule_version TEXT NOT NULL
+        CHECK(length(trim(quality_rule_version))>0),
+      generated_at TEXT NOT NULL CHECK(length(trim(generated_at))>0),
+      input_digest TEXT NOT NULL
+        CHECK(
+          length(input_digest)=71
+          AND substr(input_digest,1,7)='sha256:'
+          AND substr(input_digest,8) NOT GLOB '*[^0-9a-f]*'
+        ),
+      run_status TEXT NOT NULL
+        CHECK(run_status IN ('SUCCESS','PARTIAL','FAILED')),
+      error_summary TEXT,
+      CHECK(
+        (run_status='SUCCESS' AND error_summary IS NULL)
+        OR (
+          run_status IN ('PARTIAL','FAILED')
+          AND error_summary IS NOT NULL
+          AND length(trim(error_summary))>0
+        )
+      ),
+      UNIQUE(rating_run_id, quality_run_id),
+      FOREIGN KEY(quality_run_id) REFERENCES factor_quality_runs(id)
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS factor_quality_rating_results(
+      rating_run_id INTEGER NOT NULL,
+      factor_id TEXT NOT NULL CHECK(length(trim(factor_id))>0),
+      quality_run_id INTEGER NOT NULL CHECK(quality_run_id>0),
+      rating TEXT NOT NULL
+        CHECK(rating IN ('PASS','WARNING','FAIL','UNASSESSED')),
+      passed_checks INTEGER NOT NULL DEFAULT 0 CHECK(passed_checks>=0),
+      warning_checks INTEGER NOT NULL DEFAULT 0 CHECK(warning_checks>=0),
+      failed_checks INTEGER NOT NULL DEFAULT 0 CHECK(failed_checks>=0),
+      unassessed_checks INTEGER NOT NULL DEFAULT 0
+        CHECK(unassessed_checks>=0),
+      na_checks INTEGER NOT NULL DEFAULT 0 CHECK(na_checks>=0),
+      hard_failures_json TEXT NOT NULL DEFAULT '[]'
+        CHECK(json_valid(hard_failures_json)
+              AND json_type(hard_failures_json)='array'),
+      evidence_gaps_json TEXT NOT NULL DEFAULT '[]'
+        CHECK(json_valid(evidence_gaps_json)
+              AND json_type(evidence_gaps_json)='array'),
+      warnings_json TEXT NOT NULL DEFAULT '[]'
+        CHECK(json_valid(warnings_json)
+              AND json_type(warnings_json)='array'),
+      rating_reasons_json TEXT NOT NULL DEFAULT '[]'
+        CHECK(json_valid(rating_reasons_json)
+              AND json_type(rating_reasons_json)='array'),
+      review_evidence_json TEXT NOT NULL DEFAULT '[]'
+        CHECK(json_valid(review_evidence_json)
+              AND json_type(review_evidence_json)='array'),
+      data_digest TEXT NOT NULL
+        CHECK(
+          length(data_digest)=71
+          AND substr(data_digest,1,7)='sha256:'
+          AND substr(data_digest,8) NOT GLOB '*[^0-9a-f]*'
+        ),
+      factor_definition_version TEXT
+        CHECK(factor_definition_version IS NULL
+              OR length(trim(factor_definition_version))>0),
+      construction_version TEXT
+        CHECK(construction_version IS NULL
+              OR length(trim(construction_version))>0),
+      factor_series_status TEXT
+        CHECK(factor_series_status IS NULL
+              OR length(trim(factor_series_status))>0),
+      system_replay_available INTEGER
+        CHECK(system_replay_available IN (0,1)),
+      source_asof_evidence_complete INTEGER
+        CHECK(source_asof_evidence_complete IN (0,1)),
+      PRIMARY KEY(rating_run_id, factor_id),
+      FOREIGN KEY(rating_run_id, quality_run_id)
+        REFERENCES factor_quality_rating_runs(rating_run_id, quality_run_id),
+      FOREIGN KEY(quality_run_id) REFERENCES factor_quality_runs(id),
+      FOREIGN KEY(factor_id) REFERENCES factor_catalog(factor_code)
+    )
+    """,
+    """
+    CREATE TRIGGER IF NOT EXISTS trg_factor_quality_rating_runs_no_update
+    BEFORE UPDATE ON factor_quality_rating_runs
+    BEGIN
+      SELECT RAISE(ABORT, 'factor_quality_rating_runs is append-only');
+    END
+    """,
+    """
+    CREATE TRIGGER IF NOT EXISTS trg_factor_quality_rating_runs_no_delete
+    BEFORE DELETE ON factor_quality_rating_runs
+    BEGIN
+      SELECT RAISE(ABORT, 'factor_quality_rating_runs is append-only');
+    END
+    """,
+    """
+    CREATE TRIGGER IF NOT EXISTS trg_factor_quality_rating_results_no_update
+    BEFORE UPDATE ON factor_quality_rating_results
+    BEGIN
+      SELECT RAISE(ABORT, 'factor_quality_rating_results is append-only');
+    END
+    """,
+    """
+    CREATE TRIGGER IF NOT EXISTS trg_factor_quality_rating_results_no_delete
+    BEFORE DELETE ON factor_quality_rating_results
+    BEGIN
+      SELECT RAISE(ABORT, 'factor_quality_rating_results is append-only');
+    END
+    """,
+    """
+    CREATE TRIGGER IF NOT EXISTS trg_factor_quality_rating_runs_quality_version
+    BEFORE INSERT ON factor_quality_rating_runs
+    WHEN NOT EXISTS (
+      SELECT 1 FROM factor_quality_runs
+      WHERE id=NEW.quality_run_id
+        AND rule_version=NEW.quality_rule_version
+    )
+    BEGIN
+      SELECT RAISE(
+        ABORT,
+        'quality_rule_version must match factor_quality_runs.rule_version'
+      );
+    END
+    """,
+    """
+    CREATE TRIGGER IF NOT EXISTS trg_factor_quality_rating_results_parent
+    BEFORE INSERT ON factor_quality_rating_results
+    WHEN NOT EXISTS (
+      SELECT 1 FROM factor_quality_rating_runs
+      WHERE rating_run_id=NEW.rating_run_id
+        AND quality_run_id=NEW.quality_run_id
+    )
+    BEGIN
+      SELECT RAISE(ABORT, 'result must match parent run and quality run');
+    END
+    """,
+    """
+    CREATE TRIGGER IF NOT EXISTS trg_factor_quality_rating_results_failed_run_guard
+    BEFORE INSERT ON factor_quality_rating_results
+    WHEN (
+      SELECT run_status FROM factor_quality_rating_runs
+      WHERE rating_run_id=NEW.rating_run_id
+    )='FAILED'
+    BEGIN
+      SELECT RAISE(ABORT, 'FAILED rating run cannot have result rows');
+    END
+    """,
+    """
+    CREATE TRIGGER IF NOT EXISTS trg_factor_quality_rating_results_factor_scope
+    BEFORE INSERT ON factor_quality_rating_results
+    WHEN (
+      SELECT factor_code FROM factor_quality_runs
+      WHERE id=NEW.quality_run_id
+    ) IS NOT NULL
+    AND (
+      SELECT factor_code FROM factor_quality_runs
+      WHERE id=NEW.quality_run_id
+    ) <> NEW.factor_id
+    BEGIN
+      SELECT RAISE(
+        ABORT,
+        'factor does not match single-factor quality run scope'
+      );
+    END
+    """,
+    """
+    CREATE TRIGGER IF NOT EXISTS trg_factor_quality_rating_runs_no_replace
+    BEFORE INSERT ON factor_quality_rating_runs
+    WHEN EXISTS (
+      SELECT 1 FROM factor_quality_rating_runs
+      WHERE rating_run_id=NEW.rating_run_id
+    )
+    BEGIN
+      SELECT RAISE(
+        ABORT,
+        'factor_quality_rating_runs cannot replace an existing run'
+      );
+    END
+    """,
+    """
+    CREATE TRIGGER IF NOT EXISTS trg_factor_quality_rating_results_no_replace
+    BEFORE INSERT ON factor_quality_rating_results
+    WHEN EXISTS (
+      SELECT 1 FROM factor_quality_rating_results
+      WHERE rating_run_id=NEW.rating_run_id
+        AND factor_id=NEW.factor_id
+    )
+    BEGIN
+      SELECT RAISE(
+        ABORT,
+        'factor_quality_rating_results cannot replace an existing result'
+      );
+    END
+    """,
+    """
+    CREATE INDEX IF NOT EXISTS idx_fqrr_asof
+      ON factor_quality_rating_runs(as_of_date, rating_run_id DESC)
+    """,
+    """
+    CREATE INDEX IF NOT EXISTS idx_fqrr_quality_run
+      ON factor_quality_rating_runs(quality_run_id, rating_run_id DESC)
+    """,
+    """
+    CREATE INDEX IF NOT EXISTS idx_fqrr_generated
+      ON factor_quality_rating_runs(generated_at, rating_run_id DESC)
+    """,
+    """
+    CREATE INDEX IF NOT EXISTS idx_fqrr_status
+      ON factor_quality_rating_runs(run_status, rating_run_id DESC)
+    """,
+    """
+    CREATE INDEX IF NOT EXISTS idx_fqres_factor_run
+      ON factor_quality_rating_results(factor_id, rating_run_id DESC)
+    """,
+    """
+    CREATE INDEX IF NOT EXISTS idx_fqres_quality_run_factor
+      ON factor_quality_rating_results(quality_run_id, factor_id)
+    """,
+)
 
 
 EXTRA_PRODUCT_METRIC_COLUMNS = {
@@ -74,6 +301,71 @@ def _columns(conn: sqlite3.Connection, table: str) -> set[str]:
     return {row[1] for row in conn.execute(f'PRAGMA table_info("{table}")')}
 
 
+def _ensure_schema18(conn: sqlite3.Connection) -> None:
+    """Create the append-only rating tables atomically with the v18 marker.
+
+    The normal rating write path relies on the append-only and referential
+    triggers installed here.  Schema 18 is additive and does not touch the
+    existing factor, quality or review records.
+    """
+
+    rating_tables = {
+        row[0]
+        for row in conn.execute(
+            """
+            SELECT name FROM sqlite_master
+            WHERE type='table'
+              AND name IN (
+                'factor_quality_rating_runs',
+                'factor_quality_rating_results'
+              )
+            """
+        )
+    }
+    version_18 = conn.execute(
+        "SELECT 1 FROM schema_version WHERE version=18"
+    ).fetchone()
+    if rating_tables and not version_18:
+        raise RuntimeError(
+            "rating tables exist without schema_version 18; refusing partial migration"
+        )
+
+    conn.commit()
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        for statement in SCHEMA_18_DDL:
+            conn.execute(statement)
+        already = conn.execute(
+            "SELECT 1 FROM schema_version WHERE version=18"
+        ).fetchone()
+        if not already:
+            now = _now()
+            conn.execute(
+                "INSERT INTO schema_version VALUES(18,?,?)",
+                (
+                    now,
+                    "V2.1 Phase 2B-3C-3 C3-2 factor quality rating persistence",
+                ),
+            )
+            conn.execute(
+                """
+                INSERT INTO migration_log(
+                  version,status,details,logged_at
+                ) VALUES (18,'success',?,?)
+                """,
+                (
+                    "Added append-only factor quality rating runs/results, "
+                    "digest evidence columns, constraints, indexes and triggers",
+                    now,
+                ),
+            )
+        conn.execute("PRAGMA user_version=18")
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+
+
 def ensure_schema(conn: sqlite3.Connection) -> int:
     """Apply additive V1.1 schema changes and record each version."""
     conn.execute(
@@ -96,6 +388,22 @@ def ensure_schema(conn: sqlite3.Connection) -> int:
         )
         """
     )
+    max_version = conn.execute(
+        "SELECT MAX(version) FROM schema_version"
+    ).fetchone()[0]
+    user_version = int(
+        conn.execute("PRAGMA user_version").fetchone()[0] or 0
+    )
+    if (
+        max_version is not None
+        and int(max_version) > CURRENT_SCHEMA_VERSION
+    ) or user_version > CURRENT_SCHEMA_VERSION:
+        raise RuntimeError(
+            "database schema is newer than this code supports: "
+            f"max schema_version={max_version}, "
+            f"user_version={user_version}, "
+            f"supported={CURRENT_SCHEMA_VERSION}"
+        )
     conn.execute(
         "INSERT OR IGNORE INTO schema_version VALUES(1,?,?)",
         (_now(), "V1.0 baseline schema"),
@@ -1431,6 +1739,7 @@ def ensure_schema(conn: sqlite3.Connection) -> int:
                 _now(),
             ),
         )
+    _ensure_schema18(conn)
     conn.execute(f"PRAGMA user_version={CURRENT_SCHEMA_VERSION}")
     conn.commit()
     return CURRENT_SCHEMA_VERSION
@@ -1448,6 +1757,7 @@ def main() -> None:
         return
     conn = connect(readonly=False)
     try:
+        conn.execute("PRAGMA foreign_keys=ON")
         print("schema_version", ensure_schema(conn))
     finally:
         conn.close()

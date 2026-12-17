@@ -284,6 +284,23 @@ def add_quality_run(db: str | Path) -> int:
     return int(result["quality_run_id"])
 
 
+def add_single_factor_quality_run(
+    db: str | Path,
+    factor_code: str,
+) -> int:
+    """Run the real quality engine for one explicit factor in a test DB."""
+
+    template = rating_template()
+    result = run_quality_checks(
+        check_type="SINGLE_FACTOR",
+        factor_codes=[factor_code],
+        as_of_date=template.as_of,
+        db=Path(db),
+        benchmark_db=template.db.with_name("benchmark.db"),
+    )
+    return int(result["quality_run_id"])
+
+
 def _cleanup_template() -> None:
     if _TEMPLATE_ROOT is not None:
         shutil.rmtree(_TEMPLATE_ROOT, ignore_errors=True)

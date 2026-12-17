@@ -271,10 +271,12 @@ class FactorQualityEngineTests(unittest.TestCase):
         self.assertEqual(check_count, 0)
         self.assertEqual(self._count("factor_return_series"), self.factor_rows)
 
-    def test_schema17_migration_preserves_factor_rows(self):
+    def test_schema18_migration_preserves_factor_rows(self):
         conn = sqlite3.connect(self.db)
         try:
             for table in (
+                "factor_quality_rating_results",
+                "factor_quality_rating_runs",
                 "factor_quality_anomaly_reviews",
                 "factor_quality_snapshots",
                 "factor_quality_checks",
@@ -282,10 +284,10 @@ class FactorQualityEngineTests(unittest.TestCase):
             ):
                 conn.execute(f"DROP TABLE IF EXISTS {table}")
             conn.execute(
-                "DELETE FROM schema_version WHERE version IN (16,17)"
+                "DELETE FROM schema_version WHERE version IN (16,17,18)"
             )
             conn.execute(
-                "DELETE FROM migration_log WHERE version IN (16,17)"
+                "DELETE FROM migration_log WHERE version IN (16,17,18)"
             )
             conn.execute("PRAGMA user_version=15")
             conn.commit()
@@ -314,6 +316,13 @@ class FactorQualityEngineTests(unittest.TestCase):
                 row[1]
                 for row in conn.execute("PRAGMA table_info(factor_catalog)")
             }
+            rating_tables = {
+                row[0]
+                for row in conn.execute(
+                    "SELECT name FROM sqlite_master "
+                    "WHERE type='table' AND name LIKE 'factor_quality_rating_%'"
+                )
+            }
             factor_rows = conn.execute(
                 "SELECT COUNT(*) FROM factor_return_series"
             ).fetchone()[0]
@@ -321,7 +330,7 @@ class FactorQualityEngineTests(unittest.TestCase):
             conn.close()
         self.assertEqual(schema, CURRENT_SCHEMA_VERSION)
         self.assertEqual(schema_repeat, CURRENT_SCHEMA_VERSION)
-        self.assertEqual(schema_max, 17)
+        self.assertEqual(schema_max, 18)
         self.assertTrue(
             {
                 "factor_quality_runs",
@@ -329,6 +338,13 @@ class FactorQualityEngineTests(unittest.TestCase):
                 "factor_quality_snapshots",
                 "factor_quality_anomaly_reviews",
             }.issubset(tables)
+        )
+        self.assertEqual(
+            rating_tables,
+            {
+                "factor_quality_rating_runs",
+                "factor_quality_rating_results",
+            },
         )
         self.assertTrue(
             {"as_of_date", "rule_version", "data_digest"}.issubset(

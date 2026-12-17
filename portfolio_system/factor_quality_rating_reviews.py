@@ -82,6 +82,7 @@ def _connect_ro(db: str | Path = OUT_DB) -> sqlite3.Connection:
         path.as_uri() + "?mode=ro", uri=True, timeout=30
     )
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys=ON")
     return conn
 
 

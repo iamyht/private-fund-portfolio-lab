@@ -1,16 +1,18 @@
 # Phase 2B-3C-3 C3 因子质量评级引擎规格
 
-- **状态：** C3-0 规则冻结；C3-1 已按 2026-12-17 验收意见通过；C3-2 尚未开始
+- **状态：** C3-0 规则冻结；C3-1 已验收；C3-2-0 设计已验收；C3-2-1 已验收并独立提交；C3-2-2/3/4 未启动
 - **评级规则版本：** `2.1.5`
 - **兼容质量规则版本：** `2.1.4`（保持不变，不在 C3 升级）
 - **权威规则文件：**
   [`rating_rules/factor_quality_rating_rules_v2_1_5.json`](rating_rules/factor_quality_rating_rules_v2_1_5.json)
   与运行副本 `portfolio_system/config/factor_quality_rating_rules_v2_1_5.json`
   （两份必须逐字节一致）
-- **代码基线：** C3-0 `c479ffe` / `v2.1-phase2b3c3-0-accepted`；C3-1 标签 `v2.1-phase2b3c3-1-accepted`
-- **代码 Schema：** 17；**生产 Schema：** 15（C3-1 不迁移）
+- **代码基线：** C3-0 `c479ffe` / `v2.1-phase2b3c3-0-accepted`；C3-1 标签 `v2.1-phase2b3c3-1-accepted`；C3-2-1 标签 `v2.1-phase2b3c3-2-1-accepted`
+- **代码 Schema：** 18（C3-2-1 已实现）；**生产 Schema：** 15（C3-2 不迁移）
 - **验收记录：** [`V2.1_PHASE2B3C3_0_ACCEPTANCE.md`](../V2.1_PHASE2B3C3_0_ACCEPTANCE.md)、
-  [`V2.1_PHASE2B3C3_1_ACCEPTANCE.md`](../V2.1_PHASE2B3C3_1_ACCEPTANCE.md)
+  [`V2.1_PHASE2B3C3_1_ACCEPTANCE.md`](../V2.1_PHASE2B3C3_1_ACCEPTANCE.md)、
+  [`C3_2_0_SCHEMA18_REVIEW.md`](C3_2_0_SCHEMA18_REVIEW.md)（C3-2-0 设计评审与冻结决策）、
+  [`V2.1_PHASE2B3C3_2_1_ACCEPTANCE.md`](../V2.1_PHASE2B3C3_2_1_ACCEPTANCE.md)
 
 C3-0 只交付规则、映射、状态设计、配置校验和修订后的验收资料；不实现评级引擎、
 不新增评级表、不写入等级状态。
@@ -551,9 +553,12 @@ C3-2 的结果持久化应保留本次使用的核验证据，供解释和历史
 - 批量中单个因子计算异常必须记录为 `UNASSESSED` 结果并标记运行 `PARTIAL`；不得将失败因子伪装为成功或全部成功；
 - 不同因子的检查/证据/规则边界完全隔离，一个因子的 FAIL 不得改变另一个因子的评级。
 
-## 12. 持久化设计（C3-2，不在 C3-0 实施）
+## 12. 持久化设计（C3-2；C3-2-0 设计已冻结）
 
-当前 Schema 17 没有评级表，C3-2 推荐创建 Schema 18：
+C3-2-0 设计于 2026-12-17 原则性验收通过，冻结决策见
+[`C3_2_0_SCHEMA18_REVIEW.md`](C3_2_0_SCHEMA18_REVIEW.md)。C3-2-1 已在代码与测试中
+实现 Schema 18；生产库仍未迁移。C3-1 的 Schema 17 没有评级表，C3-2 代码升级到
+Schema 18：
 
 ### 12.1 `factor_quality_rating_runs`
 
@@ -561,6 +566,9 @@ C3-2 的结果持久化应保留本次使用的核验证据，供解释和历史
 `quality_rule_version`、`generated_at`、`input_digest`、`run_status`、`error_summary`。
 
 `run_status ∈ {SUCCESS, PARTIAL, FAILED}`。一次评分运行只绑定一个质量运行。
+运行级字段不复制到结果行；结果通过 `rating_run_id` 连接运行取得。`FAILED` 运行必须
+零结果，`SUCCESS`/`PARTIAL` 必须保存质量运行范围内全部因子结果；精确集合完整性由唯一
+写入服务校验，数据库约束防止缺失父运行、重复结果和向 `FAILED` 写入结果。
 
 ### 12.2 `factor_quality_rating_results`
 
@@ -569,19 +577,38 @@ C3-2 的结果持久化应保留本次使用的核验证据，供解释和历史
 `hard_failures_json`、`evidence_gaps_json`、`warnings_json`、`rating_reasons_json`、
 `review_evidence_json`（本次评级采用的异常核验证据，至少含 QF005 的 8 个字段）、
 `data_digest`、`factor_definition_version`、`construction_version`、
-`system_replay_available`、`source_asof_evidence_complete`。
+`factor_series_status`、`system_replay_available`、
+`source_asof_evidence_complete`。
 
 主键为 `(rating_run_id, factor_id)`。每行结果在该运行内不可修改。
+`factor_series_status` 是 C3-1 `data_digest` 的实际输入，必须保存评级时值。
+`review_evidence_json` 保存 C3-1 完整核验证据列表（含 PENDING/默认/无效候选），
+不能只筛选 QF005 的 8 个有效字段；否则历史摘要无法复算。不新增独立 `checks_json`，
+原始检查继续由质量运行记录提供。
 
 ### 12.3 历史与事务
 
-- 两个表均追加写入；数据库触发器阻止 UPDATE/DELETE；
-- 一次运行及其结果在同一事务中提交；提交失败不得留下部分成功假象；
-- 失败运行可以写 `FAILED` 运行记录，但不得产生成功的因子结果；
+- 两个表均追加写入；数据库触发器阻止 UPDATE/DELETE；重复键 BEFORE INSERT 保护阻止
+  `INSERT OR REPLACE` 等间接改写；
+- 结果表通过组合外键 `(rating_run_id, quality_run_id)` 绑定父运行，不能只在 Python 层校验；
+- `FAILED` 运行必须零结果；`SUCCESS`/`PARTIAL` 必须保存完整范围结果，批量中单因子
+  计算异常必须保存该因子的 `UNASSESSED` 回退结果；
+- 一次正常运行必须将其全部结果与运行在同一事务中提交；任一结果插入失败，主事务完全回滚；
+- 主事务回滚后可在独立事务尝试写入零结果 `FAILED` 审计；该记录必须标识失败发生在
+  持久化阶段而不是计算阶段；独立审计写入失败时必须返回
+  `RATING_AUDIT_PERSISTENCE_FAILED`，不得伪称审计已形成；
+- 失败类型不得混淆：`RATING_COMPUTATION_FAILED`（计算阶段）、
+  `RATING_PERSISTENCE_FAILED`（首次持久化事务）、
+  `RATING_AUDIT_PERSISTENCE_FAILED`（独立失败审计写入）。数据库整体不可用或磁盘
+  不可写时，不能保证失败审计一定写得进去；
 - 新核验记录、新检查运行或新规则版本只能生成新的评级运行，不修改旧评级结果；
+- 持久化范围等于质量运行范围：多因子运行保存 13 个结果，单因子运行保存 1 个结果；
+- 不按 `input_digest` 去重；每次管理触发均形成独立历史运行；
 - 人工核验记录与原始异常检测记录分表保存；评级结果保存本次采用的核验证据，
   不覆盖/删除原始检测候选、raw_evidence 或检查行；
-- 评级不写 `factor_quality_snapshots`，不更新 `factor_catalog.quality_status`。
+- 评级不写 `factor_quality_snapshots`，不更新 `factor_catalog.quality_status`；
+- 历史读取/解释使用已保存的 `review_evidence_json` 和原始检查，不依赖当前人工核验表状态，
+  不原地重算覆盖；摘要复核不一致不得返回 PASS。
 
 ## 13. API 与前端（C3-2 / C3-3）
 
@@ -615,7 +642,8 @@ C3-2 的结果持久化应保留本次使用的核验证据，供解释和历史
 
 C3-1 必须覆盖 T301–T368（包括 T358–T365 的历史人工核验 as-of 过滤测试），C3-2
 覆盖 T401–T405，C3-3 覆盖 T501–T503，以及 C3-0 扩展的规则分支、不可变性、隔离性、
-API 和界面测试。最终 C3 验收要求：
+API 和界面测试。C3-2-1 最终新增 16 项持久化/迁移/提交前守护测试（300 项
+portfolio_system + 6 项根目录，合计 306 项通过）。最终 C3 验收要求：
 
 - 原有 199 项测试全部通过；
 - 新增不少于 35 项，并覆盖所有硬性规则分支；
@@ -676,7 +704,40 @@ API 和界面测试。最终 C3 验收要求：
   全量回归 `portfolio_system/tests` 284 项、根目录 `tests` 6 项，合计 290 项通过；
 - 提交前三项核对已完成：`reviewed_at` 按 Asia/Shanghai 完整自然日截止、历史核验关联完整性、
   `data_digest` / `input_digest` 不包含运行时间、内部检查 ID 和临时数据库路径；
-- C3-1 不包含 Schema 18、评级运行/结果持久化、只读 API 或前端；C3-2 尚未开始；
+- C3-1 不包含 Schema 18、评级运行/结果持久化、只读 API 或前端；这些由后续 C3-2 交付；
 - 生产库保持 Schema 15，`factor_return_series` 3,147 行，`factor_catalog.quality_status`
   全部 13 个为 `UNASSESSED`，无评级/核验持久化表；未迁移、未重启、未执行生产因子回归；
 - C3-1 的独立提交标签：`v2.1-phase2b3c3-1-accepted`。
+
+## 18. C3-2-0 设计与 C3-2-1 验收边界
+
+- C3-2-0 设计于 2026-12-17 原则性验收通过；六项冻结决策和四项数据库约束见
+  [`C3_2_0_SCHEMA18_REVIEW.md`](C3_2_0_SCHEMA18_REVIEW.md)；第 5 项按
+  `RATING_COMPUTATION_FAILED`、`RATING_PERSISTENCE_FAILED`、
+  `RATING_AUDIT_PERSISTENCE_FAILED` 三个故障层次执行，独立 FAILED 审计写入
+  不被视为绝对保证；
+- C3-2-1 已于 2026-12-17 通过原则性验收；验收记录见
+  [`V2.1_PHASE2B3C3_2_1_ACCEPTANCE.md`](../V2.1_PHASE2B3C3_2_1_ACCEPTANCE.md)；
+  代码/测试实现：
+  - `portfolio_system/migrations.py` 的 Schema 18（两表、索引、不可变/范围/失败审计
+    触发器、`INSERT OR REPLACE` 防护）；
+  - `portfolio_system/factor_quality_rating_store.py` 的写入服务、运行范围判定、
+    结果完整性校验、保存前摘要校验、独立 FAILED 审计、只读读取和摘要复核；
+  - C3-1 `factor_quality_rating.py` 暴露的纯摘要 helper，供 C3-2 按同一算法复核，
+    不改变评级结果；
+  - 新增 `test_factor_quality_rating_persistence.py`（13 项）和
+    `test_factor_quality_rating_migration.py`（3 项），共 16 项；
+- C3-2-1 验证覆盖：同摘要双运行、13 因子单因子异常保留 13 结果、结果写入失败回滚、
+  独立审计成功/失败、父/子质量运行不一致拒绝、UPDATE/DELETE/REPLACE/父级删除路径、
+  旧评级读取不依赖当前人工核验、单因子范围、计算级 FAILED、保存前摘要不一致、
+  Schema 17→18 保留 3,147 条因子收益数据及其摘要、v18 迁移失败回滚；
+- 提交收尾三项核对已通过：C3 评级相关读/写连接均启用 `PRAGMA foreign_keys=ON`；
+  Schema 18 版本、字段、约束、10 个触发器、6 个索引和迁移幂等由清单测试验证；
+  FAILED 审计使用主事务回滚后的独立连接和新事务；
+- 全量回归：`portfolio_system/tests` 300 项、根目录 `tests` 6 项，合计 306 项通过；
+- C3-2-1 已独立提交并打标签 `v2.1-phase2b3c3-2-1-accepted`；代码版本与生产数据库
+  版本独立管理。C3-2-2（故障恢复与不可变完整性专项，不重复实现已验收触发器）、
+  C3-2-3（只读 API）、C3-2-4（端到端测试、历史追溯、全量回归与验收）未启动；
+  C3-3/C4/C5 未启动；
+- 生产库保持 Schema 15，`factor_return_series` 3,147 行，`factor_catalog.quality_status`
+  全部 13 个为 `UNASSESSED`，无评级持久化表；未迁移、未重启、未执行生产因子回归。
