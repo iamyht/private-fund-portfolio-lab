@@ -1,0 +1,2126 @@
+{
+  "rating_rule_version": "2.1.5",
+  "schema_baseline": 17,
+  "quality_rule_baseline": "2.1.4",
+  "compatible_quality_rule_versions": [
+    "2.1.4"
+  ],
+  "known_quality_rule_versions": [
+    "2.1.4"
+  ],
+  "max_known_quality_rule_version": "2.1.4",
+  "unknown_quality_rule_version_policy": "UNASSESSED",
+  "future_quality_rule_version_policy": "REJECT_RATING_REQUEST",
+  "missing_rule_file_policy": "UNASSESSED",
+  "rating_states": [
+    "PASS",
+    "WARNING",
+    "FAIL",
+    "UNASSESSED"
+  ],
+  "rating_priority": [
+    "FAIL",
+    "UNASSESSED",
+    "WARNING",
+    "PASS"
+  ],
+  "result_status_aliases": {
+    "NOT_APPLICABLE": "NA"
+  },
+  "severity_levels": [
+    "INFO",
+    "LOW",
+    "MEDIUM",
+    "HIGH",
+    "CRITICAL"
+  ],
+  "evidence_status_levels": [
+    "COMPLETE",
+    "PARTIAL",
+    "INSUFFICIENT"
+  ],
+  "severity_standardization": {
+    "raw_check_severity": {
+      "INFO": "INFO",
+      "WARNING": "MEDIUM",
+      "ERROR": "HIGH"
+    },
+    "rule_severity_authoritative": true,
+    "note": "检查行标准化后的 severity/evidence_status 由命中的规则给出；保留 raw 检查结果。"
+  },
+  "quality_dimensions": {
+    "COVERAGE": [
+      "COV001",
+      "COV002",
+      "COV003",
+      "COV004",
+      "COV005",
+      "COV006"
+    ],
+    "CONTINUITY": [
+      "CON001",
+      "CON002",
+      "CON003",
+      "CON004",
+      "CON005",
+      "CON006"
+    ],
+    "ANOMALY": [
+      "ANOM001",
+      "ANOM002",
+      "ANOM003"
+    ],
+    "RETURN_VALIDATION": [
+      "VAL001",
+      "VAL002",
+      "VAL003"
+    ],
+    "FRESHNESS": [
+      "FRESH001"
+    ],
+    "SOURCE_RECONCILIATION": [
+      "SRC001",
+      "SRC002",
+      "SRC003"
+    ],
+    "AS_OF_COMPLIANCE": [
+      "ASOF001"
+    ],
+    "AS_OF_EVIDENCE": [
+      "ASOF002"
+    ]
+  },
+  "check_catalog": {
+    "COV001": {
+      "dimension": "COVERAGE",
+      "required": true,
+      "possible_result_statuses": [
+        "PASS",
+        "WARNING",
+        "FAIL",
+        "NA"
+      ],
+      "legal_na": false,
+      "legal_na_rule_id": null
+    },
+    "COV002": {
+      "dimension": "COVERAGE",
+      "required": true,
+      "possible_result_statuses": [
+        "PASS",
+        "WARNING",
+        "NA"
+      ],
+      "legal_na": false,
+      "legal_na_rule_id": null
+    },
+    "COV003": {
+      "dimension": "COVERAGE",
+      "required": true,
+      "possible_result_statuses": [
+        "PASS",
+        "WARNING",
+        "FAIL",
+        "NA"
+      ],
+      "legal_na": false,
+      "legal_na_rule_id": null
+    },
+    "COV004": {
+      "dimension": "COVERAGE",
+      "required": true,
+      "possible_result_statuses": [
+        "PASS",
+        "WARNING",
+        "FAIL",
+        "NA"
+      ],
+      "legal_na": false,
+      "legal_na_rule_id": null
+    },
+    "COV005": {
+      "dimension": "COVERAGE",
+      "required": true,
+      "possible_result_statuses": [
+        "PASS",
+        "FAIL",
+        "NA"
+      ],
+      "legal_na": false,
+      "legal_na_rule_id": null
+    },
+    "COV006": {
+      "dimension": "COVERAGE",
+      "required": true,
+      "possible_result_statuses": [
+        "PASS",
+        "WARNING",
+        "FAIL",
+        "NA"
+      ],
+      "legal_na": false,
+      "legal_na_rule_id": null
+    },
+    "CON001": {
+      "dimension": "CONTINUITY",
+      "required": true,
+      "possible_result_statuses": [
+        "PASS",
+        "WARNING",
+        "NA"
+      ],
+      "legal_na": false,
+      "legal_na_rule_id": null
+    },
+    "CON002": {
+      "dimension": "CONTINUITY",
+      "required": true,
+      "possible_result_statuses": [
+        "PASS",
+        "FAIL",
+        "NA"
+      ],
+      "legal_na": false,
+      "legal_na_rule_id": null
+    },
+    "CON003": {
+      "dimension": "CONTINUITY",
+      "required": true,
+      "possible_result_statuses": [
+        "PASS",
+        "FAIL",
+        "NA"
+      ],
+      "legal_na": false,
+      "legal_na_rule_id": null
+    },
+    "CON004": {
+      "dimension": "CONTINUITY",
+      "required": true,
+      "possible_result_statuses": [
+        "PASS",
+        "FAIL",
+        "NA"
+      ],
+      "legal_na": false,
+      "legal_na_rule_id": null
+    },
+    "CON005": {
+      "dimension": "CONTINUITY",
+      "required": true,
+      "possible_result_statuses": [
+        "PASS",
+        "FAIL",
+        "NA"
+      ],
+      "legal_na": false,
+      "legal_na_rule_id": null
+    },
+    "CON006": {
+      "dimension": "CONTINUITY",
+      "required": true,
+      "possible_result_statuses": [
+        "PASS",
+        "FAIL",
+        "NA"
+      ],
+      "legal_na": false,
+      "legal_na_rule_id": null
+    },
+    "ANOM001": {
+      "dimension": "ANOMALY",
+      "required": true,
+      "possible_result_statuses": [
+        "PASS",
+        "WARNING",
+        "NA"
+      ],
+      "legal_na": false,
+      "legal_na_rule_id": null
+    },
+    "ANOM002": {
+      "dimension": "ANOMALY",
+      "required": true,
+      "possible_result_statuses": [
+        "PASS",
+        "WARNING",
+        "NA"
+      ],
+      "legal_na": false,
+      "legal_na_rule_id": null
+    },
+    "ANOM003": {
+      "dimension": "ANOMALY",
+      "required": true,
+      "possible_result_statuses": [
+        "PASS",
+        "WARNING",
+        "NA"
+      ],
+      "legal_na": false,
+      "legal_na_rule_id": null
+    },
+    "VAL001": {
+      "dimension": "RETURN_VALIDATION",
+      "required": true,
+      "possible_result_statuses": [
+        "PASS",
+        "FAIL",
+        "NA"
+      ],
+      "legal_na": false,
+      "legal_na_rule_id": null
+    },
+    "VAL002": {
+      "dimension": "RETURN_VALIDATION",
+      "required": true,
+      "possible_result_statuses": [
+        "PASS",
+        "FAIL",
+        "NA"
+      ],
+      "legal_na": false,
+      "legal_na_rule_id": null
+    },
+    "VAL003": {
+      "dimension": "RETURN_VALIDATION",
+      "required": true,
+      "possible_result_statuses": [
+        "PASS",
+        "WARNING",
+        "NA"
+      ],
+      "legal_na": false,
+      "legal_na_rule_id": null
+    },
+    "FRESH001": {
+      "dimension": "FRESHNESS",
+      "required": true,
+      "possible_result_statuses": [
+        "PASS",
+        "WARNING",
+        "FAIL",
+        "NA"
+      ],
+      "legal_na": false,
+      "legal_na_rule_id": null
+    },
+    "SRC001": {
+      "dimension": "SOURCE_RECONCILIATION",
+      "required": true,
+      "possible_result_statuses": [
+        "PASS",
+        "WARNING",
+        "NA"
+      ],
+      "legal_na": true,
+      "legal_na_rule_id": "NA_LEGAL_REFERENCE"
+    },
+    "SRC002": {
+      "dimension": "SOURCE_RECONCILIATION",
+      "required": true,
+      "possible_result_statuses": [
+        "PASS",
+        "WARNING",
+        "NA"
+      ],
+      "legal_na": true,
+      "legal_na_rule_id": "NA_LEGAL_REFERENCE"
+    },
+    "SRC003": {
+      "dimension": "SOURCE_RECONCILIATION",
+      "required": true,
+      "possible_result_statuses": [
+        "PASS",
+        "WARNING",
+        "NA"
+      ],
+      "legal_na": true,
+      "legal_na_rule_id": "NA_LEGAL_REFERENCE"
+    },
+    "ASOF001": {
+      "dimension": "AS_OF_COMPLIANCE",
+      "required": true,
+      "possible_result_statuses": [
+        "PASS",
+        "FAIL"
+      ],
+      "legal_na": false,
+      "legal_na_rule_id": null
+    },
+    "ASOF002": {
+      "dimension": "AS_OF_EVIDENCE",
+      "required": true,
+      "possible_result_statuses": [
+        "PASS",
+        "WARNING"
+      ],
+      "legal_na": false,
+      "legal_na_rule_id": null
+    }
+  },
+  "condition_catalog": {
+    "check_result_available_and_valid": "检查结果存在、原始状态在允许集合内、检查明细可解析，且对 PASS 所依据的证据完整；否则不得保持 PASS。",
+    "strict_historical_evidence_complete": "ASOF002.details.system_replay_available 为 true 且 ASOF002.details.source_asof_evidence_complete 为 true。",
+    "asof002_evidence_incomplete": "ASOF002 为 WARNING，或 system_replay_available/source_asof_evidence_complete 任一为 false 或缺失。",
+    "freshness_hard_fail_result": "FRESH001 正式结果 status=FAIL；沿用质量规则 2.1.4 的新鲜度阈值与 W-FRI 周期计算，不因原因置信度不足而降级；当前五个因子已有的 FRESH001 FAIL 必须保持 FAIL。",
+    "freshness_warning_with_explainable_evidence": "FRESH001 status=WARNING，cause_evidence_completeness=COMPLETE，cause_confidence 为 HIGH/MEDIUM，且 freshness_cause_code 不是 UNKNOWN_CAUSE；否则 QF007。",
+    "return_validation_hard_failure": "VAL001 或 VAL002 status=FAIL，表示独立收益率或口径复核存在确定性不一致。",
+    "anomaly_review_confirmed_data_error": "截至评级 as_of_date 的最新有效人工核验（reviewed_at 在截止时点内、关联关系与必要字段完整）语义为 CONFIRMED_DATA_ERROR。",
+    "anomaly_review_confirmed_data_error_with_critical_source_gap": "最新有效人工核验语义为 CONFIRMED_DATA_ERROR，且结构化核验证据完整，reason_code 为 CRITICAL_SOURCE_MISSING 或 CRITICAL_SOURCE_UNVERIFIABLE。",
+    "anomaly_review_pending_or_unreviewed": "截至评级 as_of_date 没有可用的已核验结论（无 eligible 记录或最新有效状态为 PENDING_REVIEW）；未来核验记录不得回填。",
+    "anomaly_review_unresolved": "截至评级 as_of_date 的最新有效人工核验语义为 UNRESOLVED（不能视为通过）。",
+    "anomaly_review_unknown_cause": "无有效核验且候选预分类为 UNCLASSIFIED/UNCLASSIFIED_EVIDENCE_ERROR，或有效核验证据明确原因为未知；Schema17 没有持久化 UNKNOWN_CAUSE review_status，C3 不伪造该数据库状态。",
+    "anomaly_review_confirmed_valid": "截至评级 as_of_date 的最新有效人工核验语义为 CONFIRMED_MARKET_EVENT（CONFIRMED_VALID 仅为语义别名），不因该异常本身降级。",
+    "sequence_integrity_deterministic_failure": "CON001 为 WARNING 时，details.duplicate_groups 完整且可追溯（质量规则 2.1.4 下 CON001 WARNING 只表示重复观测日期，属于确定性唯一性错误）；或 CON002-CON006 为 FAIL 且确定性失败明细完整。仅凭检查码和 WARNING 状态不足以触发 QF006。",
+    "coverage_hard_failure_with_complete_evidence": "COV001/COV003/COV004/COV005/COV006 的 FAIL 具有完整预期参考日历、观测数据与阈值计算证据；COV006 还要求参考日历完整而非缺失/部分缺失。覆盖率硬阈值完全沿用质量规则 2.1.4，评级引擎不得重设阈值。",
+    "minor_reconstruction_coverage_gap": "VAL003 status=WARNING，原因属于缺少可重建周期且原始重建输入可用、不是来源缺失/空重建。",
+    "critical_check_unverifiable": "适用的检查无法评估或无法验证：检查返回 NA 且合法不适用条件不成立，或参考日历/部分参考日历/必要历史/源数据不可用，或失败/WARNING 的证据条件不完整，或异常人工核验记录缺失必要字段/关联关系无效、可信度不足。",
+    "reference_comparison_warning_evidence_complete": "SRC001/SRC002/SRC003 status=WARNING，且检查明细完整；候选来源仍是 reference-only。",
+    "documented_reference_comparison_not_applicable": "SRC001/SRC002/SRC003 status=NA，details.reason 非空且 comparison_type=REFERENCE_COMPARISON（定义不同或候选参考库不可用）。",
+    "required_check_missing_or_unlinked": "质量运行中缺少本因子必需的检查、因子无检查记录、检查记录无法关联到该因子、出现未知检查码或检查结果无法关联到规则。",
+    "rule_version_digest_or_check_consistency_mismatch": "质量规则版本不兼容、检查行 rule_version 与运行不一致、report/checks 计数或摘要不一致、重复检查码，或数据摘要与重算结果不一致。",
+    "coverage_warning_evidence_complete": "COV001/COV002/COV003/COV004/COV006 为 WARNING，且预期参考日历、观测数据与阈值计算证据完整，没有缺少参考日历/输入不完整的迹象。",
+    "anomaly_review_evidence_incomplete": "截至 as_of_date 的最新 eligible 核验记录缺少该语义状态所需的必要字段，或核验关联链/来源无效。"
+  },
+  "hard_fail_rules": [
+    {
+      "rule_id": "QF001",
+      "rule_family": "HARD_FAIL",
+      "check_code": [
+        "ASOF001"
+      ],
+      "result_status": [
+        "FAIL"
+      ],
+      "severity": "CRITICAL",
+      "evidence_condition": "check_result_available_and_valid",
+      "reason_code": "AS_OF_FILTER_VIOLATION",
+      "rating_reason_code": "AS_OF_FILTER_VIOLATION",
+      "rating_effect": "FAIL",
+      "effective_status": "FAIL",
+      "evidence_status": "COMPLETE",
+      "research_mode": "NOT_USED_IN_C3",
+      "effective_from": "2.1.5",
+      "effective_to": null,
+      "message": "ASOF001 检出未来数据或 as-of 截断违规。"
+    },
+    {
+      "rule_id": "QF002",
+      "rule_family": "HARD_FAIL",
+      "check_code": [
+        "FRESH001"
+      ],
+      "result_status": [
+        "FAIL"
+      ],
+      "severity": "HIGH",
+      "evidence_condition": "freshness_hard_fail_result",
+      "reason_code": "FRESHNESS_HARD_FAIL",
+      "rating_reason_code": "FRESHNESS_HARD_FAIL",
+      "rating_effect": "FAIL",
+      "effective_status": "FAIL",
+      "evidence_status": "COMPLETE",
+      "research_mode": "NOT_USED_IN_C3",
+      "effective_from": "2.1.5",
+      "effective_to": null,
+      "message": "因子数据新鲜度未达到既定要求。",
+      "reason_code_field": "details.freshness_cause_code",
+      "threshold_source": "quality_rule_2.1.4",
+      "do_not_downgrade_current_failures": true
+    },
+    {
+      "rule_id": "QF003",
+      "rule_family": "HARD_FAIL",
+      "check_code": [
+        "VAL001",
+        "VAL002"
+      ],
+      "result_status": [
+        "FAIL"
+      ],
+      "severity": "HIGH",
+      "evidence_condition": "return_validation_hard_failure",
+      "reason_code": "RETURN_VALIDATION_HARD_FAIL",
+      "rating_reason_code": "RETURN_VALIDATION_HARD_FAIL",
+      "rating_effect": "FAIL",
+      "effective_status": "FAIL",
+      "evidence_status": "COMPLETE",
+      "research_mode": "NOT_USED_IN_C3",
+      "effective_from": "2.1.5",
+      "effective_to": null,
+      "message": "独立收益率复核或收益率口径复核存在确定性不一致。",
+      "reason_code_map": {
+        "VAL001": "RETURN_RECONSTRUCTION_MISMATCH",
+        "VAL002": "RETURN_BASIS_MISMATCH"
+      }
+    },
+    {
+      "rule_id": "QF004",
+      "rule_family": "HARD_FAIL",
+      "check_code": [
+        "ANOM001",
+        "ANOM002",
+        "ANOM003"
+      ],
+      "result_status": [
+        "WARNING"
+      ],
+      "severity": "CRITICAL",
+      "evidence_condition": "anomaly_review_confirmed_data_error",
+      "reason_code": "CONFIRMED_DATA_ERROR",
+      "rating_reason_code": "ANOMALY_CONFIRMED_DATA_ERROR",
+      "rating_effect": "FAIL",
+      "effective_status": "FAIL",
+      "evidence_status": "COMPLETE",
+      "research_mode": "NOT_USED_IN_C3",
+      "effective_from": "2.1.5",
+      "effective_to": null,
+      "message": "异常候选已由人工核验确认数据错误。",
+      "trigger_scope": "ANOMALY_REVIEW"
+    },
+    {
+      "rule_id": "QF005",
+      "rule_family": "HARD_FAIL",
+      "check_code": [
+        "ANOM001",
+        "ANOM002",
+        "ANOM003"
+      ],
+      "result_status": [
+        "WARNING"
+      ],
+      "severity": "CRITICAL",
+      "evidence_condition": "anomaly_review_confirmed_data_error_with_critical_source_gap",
+      "reason_code": "CRITICAL_SOURCE_GAP_CONFIRMED_DATA_ERROR",
+      "rating_reason_code": "CRITICAL_SOURCE_GAP_CONFIRMED_DATA_ERROR",
+      "rating_effect": "FAIL",
+      "effective_status": "FAIL",
+      "evidence_status": "COMPLETE",
+      "research_mode": "NOT_USED_IN_C3",
+      "effective_from": "2.1.5",
+      "effective_to": null,
+      "message": "关键原始来源缺失或不可验证，且已确认导致数据错误。",
+      "trigger_scope": "ANOMALY_REVIEW",
+      "structured_review_evidence_contract": "anomaly_review_policy.qf005_evidence_contract",
+      "source_reason_codes": [
+        "CRITICAL_SOURCE_MISSING",
+        "CRITICAL_SOURCE_UNVERIFIABLE"
+      ],
+      "review_validity_source": "anomaly_review_policy.required_review_fields",
+      "reviewed_at_cutoff": "on_or_before_rating_as_of_date"
+    },
+    {
+      "rule_id": "QF006",
+      "rule_family": "HARD_FAIL",
+      "check_code": [
+        "CON001",
+        "CON002",
+        "CON003",
+        "CON004",
+        "CON005",
+        "CON006"
+      ],
+      "result_status": [
+        "WARNING",
+        "FAIL"
+      ],
+      "severity": "CRITICAL",
+      "evidence_condition": "sequence_integrity_deterministic_failure",
+      "reason_code": "SEQUENCE_INTEGRITY_FAILURE",
+      "rating_reason_code": "SEQUENCE_INTEGRITY_HARD_FAIL",
+      "rating_effect": "FAIL",
+      "effective_status": "FAIL",
+      "evidence_status": "COMPLETE",
+      "research_mode": "NOT_USED_IN_C3",
+      "effective_from": "2.1.5",
+      "effective_to": null,
+      "message": "关键序列存在确定性重复、错序或错误周期映射。",
+      "reason_code_map": {
+        "CON001": "DUPLICATE_OBSERVATION_DATES",
+        "CON002": "CONFLICTING_DUPLICATE_DATES",
+        "CON003": "DATE_ORDER_VIOLATION",
+        "CON004": "FREQUENCY_PERIOD_MAPPING_FAILURE",
+        "CON005": "INVALID_OBSERVATION_DATE",
+        "CON006": "PERIOD_RANGE_MISMATCH"
+      },
+      "condition_parameters": {
+        "CON001": {
+          "required_status": "WARNING",
+          "hard_when": "details.duplicate_groups 完整且重复日期/行数/值可追溯",
+          "otherwise": "QF007 / UNASSESSED",
+          "quality_2_1_4_note": "当前质量规则的 CON001 WARNING 只由重复观测日期产生，没有“轻微缺口”WARNING 分支；轻微缺失周期由 COV003 的 W-COV003 处理。因此不存在仅凭 CON001 检查码自动升级。"
+        },
+        "CON002-CON006": {
+          "required_status": "FAIL",
+          "hard_when": "确定性失败明细完整",
+          "otherwise": "QF007 / UNASSESSED"
+        }
+      },
+      "no_unconditional_check_code_escalation": true
+    },
+    {
+      "rule_id": "QF011",
+      "rule_family": "HARD_FAIL",
+      "check_code": [
+        "COV001",
+        "COV003",
+        "COV004",
+        "COV005",
+        "COV006"
+      ],
+      "result_status": [
+        "FAIL"
+      ],
+      "severity": "HIGH",
+      "evidence_condition": "coverage_hard_failure_with_complete_evidence",
+      "reason_code": "COVERAGE_HARD_FAILURE",
+      "rating_reason_code": "COVERAGE_HARD_FAIL",
+      "rating_effect": "FAIL",
+      "effective_status": "FAIL",
+      "evidence_status": "COMPLETE",
+      "research_mode": "NOT_USED_IN_C3",
+      "effective_from": "2.1.5",
+      "effective_to": null,
+      "message": "数据覆盖率、连续缺失、样本长度或覆盖边界未达到硬性要求。",
+      "reason_code_map": {
+        "COV001": "COVERAGE_BELOW_HARD_THRESHOLD",
+        "COV003": "MISSING_PERIOD_RUN_HARD_FAILURE",
+        "COV004": "SHORT_SAMPLE_HARD_FAILURE",
+        "COV005": "COVERAGE_BOUNDARY_FAILURE",
+        "COV006": "REFERENCE_COVERAGE_HARD_FAILURE"
+      },
+      "acceptance_note": "Approved 2026-12-17 after C3-0 review: conditional on COMPLETE evidence. Missing/partial reference calendar or incomplete inputs -> QF007/UNASSESSED. COV006 complete-reference true coverage failure is included under the same coverage hard-fail rule.",
+      "threshold_source": "quality_rule_2.1.4",
+      "condition_parameters": {
+        "COV001/COV003/COV004/COV005": {
+          "required_evidence": "参考日历与观测/阈值计算证据完整；真实覆盖率/缺失周期/样本长度/边界违反质量规则 2.1.4 的硬阈值",
+          "otherwise": "QF007 / UNASSESSED"
+        },
+        "COV006": {
+          "required_evidence": "参考日历完整且真实尾部覆盖违反硬阈值；参考日历缺失或部分缺失不得升级为失败",
+          "otherwise": "QF007 / UNASSESSED"
+        }
+      }
+    }
+  ],
+  "evidence_rules": [
+    {
+      "rule_id": "QF007",
+      "rule_family": "EVIDENCE",
+      "check_code": [
+        "COV001",
+        "COV002",
+        "COV003",
+        "COV004",
+        "COV005",
+        "COV006",
+        "CON001",
+        "CON002",
+        "CON003",
+        "CON004",
+        "CON005",
+        "CON006",
+        "ANOM001",
+        "ANOM002",
+        "ANOM003",
+        "VAL001",
+        "VAL002",
+        "VAL003",
+        "FRESH001",
+        "SRC001",
+        "SRC002",
+        "SRC003",
+        "ASOF001"
+      ],
+      "result_status": [
+        "NA",
+        "FAIL",
+        "WARNING"
+      ],
+      "severity": "HIGH",
+      "evidence_condition": "critical_check_unverifiable",
+      "reason_code": "CHECK_UNVERIFIABLE",
+      "rating_reason_code": "CRITICAL_CHECK_EVIDENCE_INSUFFICIENT",
+      "rating_effect": "UNASSESSED",
+      "effective_status": "UNASSESSED",
+      "evidence_status": "INSUFFICIENT",
+      "research_mode": "NOT_USED_IN_C3",
+      "effective_from": "2.1.5",
+      "effective_to": null,
+      "message": "关键检查无法计算或结果无法验证，不能视为通过。",
+      "trigger_scope": "CHECK_OR_EVIDENCE"
+    },
+    {
+      "rule_id": "QF008",
+      "rule_family": "EVIDENCE",
+      "check_code": [
+        "ASOF002"
+      ],
+      "result_status": [
+        "PASS",
+        "WARNING"
+      ],
+      "severity": "HIGH",
+      "evidence_condition": "asof002_evidence_incomplete",
+      "reason_code": "INSUFFICIENT_ASOF_EVIDENCE",
+      "rating_reason_code": "HISTORICAL_ASOF_EVIDENCE_INCOMPLETE",
+      "rating_effect": "UNASSESSED",
+      "effective_status": "UNASSESSED",
+      "evidence_status": "INSUFFICIENT",
+      "research_mode": "NOT_USED_IN_C3",
+      "effective_from": "2.1.5",
+      "effective_to": null,
+      "message": "历史可用性和修订版本证据不足，不能声称严格历史结果可复现。"
+    },
+    {
+      "rule_id": "QF009",
+      "rule_family": "EVIDENCE",
+      "check_code": "*",
+      "result_status": "*",
+      "severity": "HIGH",
+      "evidence_condition": "required_check_missing_or_unlinked",
+      "reason_code": "CRITICAL_CHECK_MISSING_OR_UNLINKED",
+      "rating_reason_code": "CRITICAL_CHECK_MISSING_OR_UNLINKED",
+      "rating_effect": "UNASSESSED",
+      "effective_status": "UNASSESSED",
+      "evidence_status": "INSUFFICIENT",
+      "research_mode": "NOT_USED_IN_C3",
+      "effective_from": "2.1.5",
+      "effective_to": null,
+      "message": "关键检查缺失、未执行、结果无法关联或检查码未知。",
+      "trigger_scope": "GLOBAL"
+    },
+    {
+      "rule_id": "QF010",
+      "rule_family": "EVIDENCE",
+      "check_code": "*",
+      "result_status": "*",
+      "severity": "HIGH",
+      "evidence_condition": "rule_version_digest_or_check_consistency_mismatch",
+      "reason_code": "RATING_INPUT_INCONSISTENT",
+      "rating_reason_code": "RATING_INPUT_CONSISTENCY_FAILURE",
+      "rating_effect": "UNASSESSED",
+      "effective_status": "UNASSESSED",
+      "evidence_status": "INSUFFICIENT",
+      "research_mode": "NOT_USED_IN_C3",
+      "effective_from": "2.1.5",
+      "effective_to": null,
+      "message": "规则版本、数据摘要或检查结果无法对应，评级输入不可审计。",
+      "trigger_scope": "GLOBAL"
+    }
+  ],
+  "warning_rules": [
+    {
+      "rule_id": "W-COV001",
+      "rule_family": "WARNING",
+      "check_code": [
+        "COV001"
+      ],
+      "result_status": [
+        "WARNING"
+      ],
+      "severity": "MEDIUM",
+      "evidence_condition": "coverage_warning_evidence_complete",
+      "reason_code": "COVERAGE_WARNING",
+      "rating_reason_code": "COVERAGE_WARNING",
+      "rating_effect": "WARNING",
+      "effective_status": "WARNING",
+      "evidence_status": "COMPLETE",
+      "research_mode": "NOT_USED_IN_C3",
+      "effective_from": "2.1.5",
+      "effective_to": null,
+      "message": "总覆盖率低于通过阈值但未达到硬性失败阈值。"
+    },
+    {
+      "rule_id": "W-COV002",
+      "rule_family": "WARNING",
+      "check_code": [
+        "COV002"
+      ],
+      "result_status": [
+        "WARNING"
+      ],
+      "severity": "MEDIUM",
+      "evidence_condition": "coverage_warning_evidence_complete",
+      "reason_code": "ANNUAL_COVERAGE_WARNING",
+      "rating_reason_code": "ANNUAL_COVERAGE_WARNING",
+      "rating_effect": "WARNING",
+      "effective_status": "WARNING",
+      "evidence_status": "COMPLETE",
+      "research_mode": "NOT_USED_IN_C3",
+      "effective_from": "2.1.5",
+      "effective_to": null,
+      "message": "年度覆盖率低于通过阈值但未达到硬性失败阈值。"
+    },
+    {
+      "rule_id": "W-COV003",
+      "rule_family": "WARNING",
+      "check_code": [
+        "COV003"
+      ],
+      "result_status": [
+        "WARNING"
+      ],
+      "severity": "MEDIUM",
+      "evidence_condition": "coverage_warning_evidence_complete",
+      "reason_code": "MISSING_PERIOD_RUN_WARNING",
+      "rating_reason_code": "MISSING_PERIOD_RUN_WARNING",
+      "rating_effect": "WARNING",
+      "effective_status": "WARNING",
+      "evidence_status": "COMPLETE",
+      "research_mode": "NOT_USED_IN_C3",
+      "effective_from": "2.1.5",
+      "effective_to": null,
+      "message": "存在连续缺失周期，但尚未达到硬性失败阈值。"
+    },
+    {
+      "rule_id": "W-COV004",
+      "rule_family": "WARNING",
+      "check_code": [
+        "COV004"
+      ],
+      "result_status": [
+        "WARNING"
+      ],
+      "severity": "MEDIUM",
+      "evidence_condition": "coverage_warning_evidence_complete",
+      "reason_code": "SHORT_SAMPLE_WARNING",
+      "rating_reason_code": "SHORT_SAMPLE_WARNING",
+      "rating_effect": "WARNING",
+      "effective_status": "WARNING",
+      "evidence_status": "COMPLETE",
+      "research_mode": "NOT_USED_IN_C3",
+      "effective_from": "2.1.5",
+      "effective_to": null,
+      "message": "样本周数不足通过阈值，但未达到硬性失败阈值。"
+    },
+    {
+      "rule_id": "W-COV006",
+      "rule_family": "WARNING",
+      "check_code": [
+        "COV006"
+      ],
+      "result_status": [
+        "WARNING"
+      ],
+      "severity": "MEDIUM",
+      "evidence_condition": "coverage_warning_evidence_complete",
+      "reason_code": "REFERENCE_COVERAGE_WARNING",
+      "rating_reason_code": "REFERENCE_COVERAGE_WARNING",
+      "rating_effect": "WARNING",
+      "effective_status": "WARNING",
+      "evidence_status": "COMPLETE",
+      "research_mode": "NOT_USED_IN_C3",
+      "effective_from": "2.1.5",
+      "effective_to": null,
+      "message": "参考来源末尾覆盖不足。"
+    },
+    {
+      "rule_id": "W-VAL003",
+      "rule_family": "WARNING",
+      "check_code": [
+        "VAL003"
+      ],
+      "result_status": [
+        "WARNING"
+      ],
+      "severity": "LOW",
+      "evidence_condition": "minor_reconstruction_coverage_gap",
+      "reason_code": "MINOR_RECONSTRUCTION_COVERAGE_WARNING",
+      "rating_reason_code": "RETURN_RECONSTRUCTION_COVERAGE_WARNING",
+      "rating_effect": "WARNING",
+      "effective_status": "WARNING",
+      "evidence_status": "COMPLETE",
+      "research_mode": "NOT_USED_IN_C3",
+      "effective_from": "2.1.5",
+      "effective_to": null,
+      "message": "独立重建覆盖存在少量已识别的缺口。"
+    },
+    {
+      "rule_id": "W-FRESH001",
+      "rule_family": "WARNING",
+      "check_code": [
+        "FRESH001"
+      ],
+      "result_status": [
+        "WARNING"
+      ],
+      "severity": "HIGH",
+      "evidence_condition": "freshness_warning_with_explainable_evidence",
+      "reason_code": "FRESHNESS_SOFT_LAG",
+      "rating_reason_code": "FRESHNESS_WARNING",
+      "rating_effect": "WARNING",
+      "effective_status": "WARNING",
+      "evidence_status": "COMPLETE",
+      "research_mode": "NOT_USED_IN_C3",
+      "effective_from": "2.1.5",
+      "effective_to": null,
+      "message": "因子数据存在可解释且证据完整的轻微新鲜度滞后。",
+      "reason_code_field": "details.freshness_cause_code"
+    },
+    {
+      "rule_id": "W-SRC001",
+      "rule_family": "WARNING",
+      "check_code": [
+        "SRC001"
+      ],
+      "result_status": [
+        "WARNING"
+      ],
+      "severity": "LOW",
+      "evidence_condition": "reference_comparison_warning_evidence_complete",
+      "reason_code": "CROSS_SOURCE_REFERENCE_WARNING",
+      "rating_reason_code": "CROSS_SOURCE_REFERENCE_WARNING",
+      "rating_effect": "WARNING",
+      "effective_status": "WARNING",
+      "evidence_status": "COMPLETE",
+      "research_mode": "NOT_USED_IN_C3",
+      "effective_from": "2.1.5",
+      "effective_to": null,
+      "message": "参考来源与治理来源存在差异，需披露。",
+      "reason_code_field": "details.difference_reason_code"
+    },
+    {
+      "rule_id": "W-SRC002",
+      "rule_family": "WARNING",
+      "check_code": [
+        "SRC002"
+      ],
+      "result_status": [
+        "WARNING"
+      ],
+      "severity": "LOW",
+      "evidence_condition": "reference_comparison_warning_evidence_complete",
+      "reason_code": "CROSS_SOURCE_REFERENCE_WARNING",
+      "rating_reason_code": "CROSS_SOURCE_REFERENCE_WARNING",
+      "rating_effect": "WARNING",
+      "effective_status": "WARNING",
+      "evidence_status": "COMPLETE",
+      "research_mode": "NOT_USED_IN_C3",
+      "effective_from": "2.1.5",
+      "effective_to": null,
+      "message": "参考来源重建与因子序列存在差异，需披露。",
+      "reason_code_field": "details.difference_reason_code"
+    },
+    {
+      "rule_id": "W-SRC003",
+      "rule_family": "WARNING",
+      "check_code": [
+        "SRC003"
+      ],
+      "result_status": [
+        "WARNING"
+      ],
+      "severity": "LOW",
+      "evidence_condition": "reference_comparison_warning_evidence_complete",
+      "reason_code": "CROSS_SOURCE_REFERENCE_WARNING",
+      "rating_reason_code": "CROSS_SOURCE_REFERENCE_WARNING",
+      "rating_effect": "WARNING",
+      "effective_status": "WARNING",
+      "evidence_status": "COMPLETE",
+      "research_mode": "NOT_USED_IN_C3",
+      "effective_from": "2.1.5",
+      "effective_to": null,
+      "message": "参考来源当前原始观测与合并日线存在差异，需披露。",
+      "reason_code_field": "details.difference_reason_code"
+    }
+  ],
+  "pass_rules": [
+    {
+      "rule_id": "PASS_DEFAULT",
+      "rule_family": "PASS",
+      "check_code": "*",
+      "result_status": [
+        "PASS"
+      ],
+      "severity": "INFO",
+      "evidence_condition": "check_result_available_and_valid",
+      "reason_code": "CHECK_PASSED",
+      "rating_reason_code": null,
+      "rating_effect": "NONE",
+      "effective_status": "PASS",
+      "evidence_status": "COMPLETE",
+      "research_mode": "NOT_USED_IN_C3",
+      "effective_from": "2.1.5",
+      "effective_to": null,
+      "message": "检查通过。"
+    },
+    {
+      "rule_id": "PASS_ASOF002_STRICT",
+      "rule_family": "PASS",
+      "check_code": [
+        "ASOF002"
+      ],
+      "result_status": [
+        "PASS"
+      ],
+      "severity": "INFO",
+      "evidence_condition": "strict_historical_evidence_complete",
+      "reason_code": "AS_OF_EVIDENCE_COMPLETE",
+      "rating_reason_code": null,
+      "rating_effect": "NONE",
+      "effective_status": "PASS",
+      "evidence_status": "COMPLETE",
+      "research_mode": "NOT_USED_IN_C3",
+      "effective_from": "2.1.5",
+      "effective_to": null,
+      "message": "严格历史可用性和系统重放证据均完整。"
+    }
+  ],
+  "na_rules": [
+    {
+      "rule_id": "NA_LEGAL_REFERENCE",
+      "rule_family": "NA",
+      "check_code": [
+        "SRC001",
+        "SRC002",
+        "SRC003"
+      ],
+      "result_status": [
+        "NA"
+      ],
+      "severity": "INFO",
+      "evidence_condition": "documented_reference_comparison_not_applicable",
+      "reason_code": "REFERENCE_COMPARISON_NOT_APPLICABLE",
+      "rating_reason_code": null,
+      "rating_effect": "NONE",
+      "effective_status": "NA",
+      "evidence_status": "COMPLETE",
+      "research_mode": "NOT_USED_IN_C3",
+      "effective_from": "2.1.5",
+      "effective_to": null,
+      "message": "参考来源比较不适用，且已记录明确理由。"
+    }
+  ],
+  "anomaly_review_policy": {
+    "evaluation_id": "ANOMALY_REVIEW_POLICY",
+    "applies_to_check_codes": [
+      "ANOM001",
+      "ANOM002",
+      "ANOM003"
+    ],
+    "applies_to_result_status": "WARNING",
+    "preserve_original_detection": true,
+    "detection_vs_review_policy": "原始异常检测结果、候选、raw_evidence 与 check details 必须单独保留；人工核验只追加结论，不得覆盖或删除检测记录。",
+    "resolve_function": {
+      "name": "resolve_anomaly_review",
+      "signature": "resolve_anomaly_review(fingerprint: str, as_of_date: date) -> AnomalyReviewResult",
+      "requirement": "C3-1 必须实现按 as_of_date 过滤的历史查询语义；只读数据库上下文可由评级服务提供。"
+    },
+    "as_of_cutoff": {
+      "field": "reviewed_at",
+      "interpretation": "inclusive through the end of as_of_date in Asia/Shanghai",
+      "comparison": "reviewed_at < (as_of_date + 1 day) 00:00 Asia/Shanghai",
+      "future_reviews": "IGNORE_NEVER_USE",
+      "ordering": "reviewed_at DESC, id DESC"
+    },
+    "latest_review_lookup": {
+      "scope": "latest eligible review by anomaly fingerprint whose reviewed_at is within the as_of cutoff; not the latest record overall",
+      "fingerprint_must_match": [
+        "factor_code",
+        "construction_version",
+        "factor_definition_version",
+        "rule_version",
+        "check_code",
+        "detection_method",
+        "observation_date",
+        "period_label",
+        "original_return",
+        "metric_name",
+        "metric_value",
+        "detection_parameters",
+        "raw_evidence"
+      ],
+      "quality_run_id_role": "provenance only; must reference a real quality run for the same factor or multi-factor scope; not a filter that excludes valid reviews from another quality run",
+      "review_association_validation": {
+        "fingerprint_must_match": true,
+        "factor_code_must_match": true,
+        "review_quality_run_must_exist": true,
+        "review_quality_run_scope": "same factor or multi-factor (factor_code null)",
+        "previous_review_id_chain": "if non-null must reference an earlier existing row with same factor_code and anomaly_fingerprint; broken chain -> invalid review",
+        "reviewed_at_must_parse_and_be_within_cutoff": true
+      },
+      "missing_review_default": "PENDING_REVIEW",
+      "no_eligible_review_default": "PENDING_REVIEW",
+      "latest_eligible_review_invalid": "UNASSESSED"
+    },
+    "schema17_review_statuses": [
+      "PENDING_REVIEW",
+      "CONFIRMED_MARKET_EVENT",
+      "CONFIRMED_DATA_ERROR",
+      "UNRESOLVED"
+    ],
+    "semantic_status_mapping": [
+      {
+        "source": "PENDING_REVIEW",
+        "semantic_status": "PENDING_REVIEW",
+        "persisted_in_schema17": true,
+        "rating_effect": "WARNING"
+      },
+      {
+        "source": "UNRESOLVED",
+        "semantic_status": "UNRESOLVED",
+        "persisted_in_schema17": true,
+        "rating_effect": "WARNING"
+      },
+      {
+        "source": "CONFIRMED_DATA_ERROR",
+        "semantic_status": "CONFIRMED_DATA_ERROR",
+        "persisted_in_schema17": true,
+        "rating_effect": "FAIL"
+      },
+      {
+        "source": "CONFIRMED_MARKET_EVENT",
+        "semantic_status": "CONFIRMED_MARKET_EVENT",
+        "persisted_in_schema17": true,
+        "rating_effect": "NONE",
+        "semantic_alias": "CONFIRMED_VALID"
+      },
+      {
+        "source": "CONFIRMED_VALID",
+        "semantic_status": "CONFIRMED_MARKET_EVENT",
+        "persisted_in_schema17": false,
+        "rating_effect": "NONE",
+        "note": "Semantic alias only; do not write CONFIRMED_VALID to Schema17. Schema17 persists CONFIRMED_MARKET_EVENT."
+      },
+      {
+        "source": "UNKNOWN_CAUSE",
+        "semantic_status": "UNKNOWN_CAUSE",
+        "persisted_in_schema17": false,
+        "rating_effect": "WARNING",
+        "note": "Derived from unclassified candidate preclassification or explicit unknown-cause evidence; no Schema17 review_status exists for this semantic state."
+      }
+    ],
+    "semantic_aliases": {
+      "CONFIRMED_VALID": {
+        "alias_of": "CONFIRMED_MARKET_EVENT",
+        "persisted_schema17_status": "CONFIRMED_MARKET_EVENT",
+        "persisted_in_schema17": false
+      }
+    },
+    "semantic_status_effects": {
+      "PENDING_REVIEW": {
+        "rule_id": "AR-PENDING-REVIEW",
+        "rating_effect": "WARNING",
+        "effective_status": "WARNING",
+        "severity": "MEDIUM",
+        "reason_code": "ANOMALY_PENDING_REVIEW",
+        "rating_reason_code": "ANOMALY_PENDING_REVIEW",
+        "evidence_condition": "anomaly_review_pending_or_unreviewed",
+        "message": "异常候选截至评级 as_of 尚未完成人工核验。",
+        "research_mode": "NOT_USED_IN_C3",
+        "effective_from": "2.1.5",
+        "effective_to": null,
+        "schema17_status": "PENDING_REVIEW",
+        "persisted_in_schema17": true,
+        "count_field": "pending_count"
+      },
+      "UNRESOLVED": {
+        "rule_id": "AR-UNRESOLVED",
+        "rating_effect": "WARNING",
+        "effective_status": "WARNING",
+        "severity": "MEDIUM",
+        "reason_code": "ANOMALY_UNRESOLVED",
+        "rating_reason_code": "ANOMALY_UNRESOLVED",
+        "evidence_condition": "anomaly_review_unresolved",
+        "message": "异常候选截至评级 as_of 人工核验仍未解决。",
+        "research_mode": "NOT_USED_IN_C3",
+        "effective_from": "2.1.5",
+        "effective_to": null,
+        "schema17_status": "UNRESOLVED",
+        "persisted_in_schema17": true,
+        "count_field": "unresolved_count"
+      },
+      "UNKNOWN_CAUSE": {
+        "rule_id": "AR-UNKNOWN-CAUSE",
+        "rating_effect": "WARNING",
+        "effective_status": "WARNING",
+        "severity": "MEDIUM",
+        "reason_code": "UNKNOWN_CAUSE",
+        "rating_reason_code": "ANOMALY_UNKNOWN_CAUSE",
+        "evidence_condition": "anomaly_review_unknown_cause",
+        "message": "异常原因未知，保留 WARNING 说明。",
+        "research_mode": "NOT_USED_IN_C3",
+        "effective_from": "2.1.5",
+        "effective_to": null,
+        "schema17_status": null,
+        "persisted_in_schema17": false,
+        "count_field": "unknown_cause_count"
+      },
+      "CONFIRMED_DATA_ERROR": {
+        "rule_id": "QF004",
+        "rating_effect": "FAIL",
+        "effective_status": "FAIL",
+        "severity": "CRITICAL",
+        "reason_code": "CONFIRMED_DATA_ERROR",
+        "rating_reason_code": "ANOMALY_CONFIRMED_DATA_ERROR",
+        "evidence_condition": "anomaly_review_confirmed_data_error",
+        "message": "异常候选已由有效人工核验确认数据错误。",
+        "research_mode": "NOT_USED_IN_C3",
+        "effective_from": "2.1.5",
+        "effective_to": null,
+        "schema17_status": "CONFIRMED_DATA_ERROR",
+        "persisted_in_schema17": true,
+        "additional_rule_id": "QF005",
+        "count_field": "confirmed_data_error_count"
+      },
+      "CONFIRMED_MARKET_EVENT": {
+        "rule_id": "AR-CONFIRMED-MARKET-EVENT",
+        "rating_effect": "NONE",
+        "effective_status": "PASS",
+        "severity": "INFO",
+        "reason_code": "ANOMALY_CONFIRMED_VALID",
+        "rating_reason_code": "ANOMALY_CONFIRMED_VALID",
+        "evidence_condition": "anomaly_review_confirmed_valid",
+        "message": "异常候选已确认为市场事件，不因该异常本身降级。",
+        "research_mode": "NOT_USED_IN_C3",
+        "effective_from": "2.1.5",
+        "effective_to": null,
+        "schema17_status": "CONFIRMED_MARKET_EVENT",
+        "persisted_in_schema17": true,
+        "semantic_alias": "CONFIRMED_VALID",
+        "count_field": "confirmed_valid_count"
+      }
+    },
+    "invalid_review_effect": {
+      "rating": "UNASSESSED",
+      "rule_id": "QF007",
+      "reason_code": "ANOMALY_REVIEW_EVIDENCE_INCOMPLETE",
+      "evidence_condition": "anomaly_review_evidence_incomplete",
+      "message": "最新 eligible 核验记录缺少必要字段或关联关系无效，不能据此判定异常状态。"
+    },
+    "required_review_fields": {
+      "base": [
+        "fingerprint",
+        "review_id",
+        "review_status",
+        "reviewed_at",
+        "quality_run_id"
+      ],
+      "resolved_additional": [
+        "reviewer",
+        "evidence_reference",
+        "reason_code",
+        "review_version"
+      ],
+      "by_semantic_status": {
+        "PENDING_REVIEW": [
+          "fingerprint",
+          "review_id",
+          "review_status",
+          "reviewed_at",
+          "quality_run_id"
+        ],
+        "UNRESOLVED": [
+          "fingerprint",
+          "review_id",
+          "review_status",
+          "reviewed_at",
+          "quality_run_id",
+          "reviewer",
+          "evidence_reference",
+          "reason_code",
+          "review_version"
+        ],
+        "UNKNOWN_CAUSE": [
+          "fingerprint",
+          "review_id",
+          "review_status",
+          "reviewed_at",
+          "quality_run_id",
+          "reviewer",
+          "evidence_reference",
+          "reason_code",
+          "review_version"
+        ],
+        "CONFIRMED_DATA_ERROR": [
+          "fingerprint",
+          "review_id",
+          "review_status",
+          "reviewed_at",
+          "quality_run_id",
+          "reviewer",
+          "evidence_reference",
+          "reason_code",
+          "review_version"
+        ],
+        "CONFIRMED_MARKET_EVENT": [
+          "fingerprint",
+          "review_id",
+          "review_status",
+          "reviewed_at",
+          "quality_run_id",
+          "reviewer",
+          "evidence_reference",
+          "reason_code",
+          "review_version"
+        ]
+      },
+      "preclassification_path": "无 eligible 核验记录且按候选预分类解析时，使用候选预分类，不需要构造人工核验记录字段。",
+      "field_sources": {
+        "fingerprint": "factor_quality_anomaly_reviews.anomaly_fingerprint",
+        "review_id": "factor_quality_anomaly_reviews.id",
+        "review_status": "factor_quality_anomaly_reviews.review_status",
+        "reviewer": "factor_quality_anomaly_reviews.reviewer",
+        "reviewed_at": "factor_quality_anomaly_reviews.reviewed_at",
+        "quality_run_id": "factor_quality_anomaly_reviews.quality_run_id",
+        "evidence_reference": "evidence_json.evidence_reference",
+        "reason_code": "evidence_json.reason_code",
+        "review_version": "evidence_json.review_version"
+      },
+      "missing_or_invalid_effect": "invalid_review_effect",
+      "reviewer_required_for_resolved_statuses": true
+    },
+    "review_evidence_effect_rules": [
+      {
+        "review_status": "CONFIRMED_DATA_ERROR",
+        "required_fields_complete": true,
+        "rating_effect": "FAIL",
+        "rule_id": "QF004"
+      },
+      {
+        "review_status": "CONFIRMED_MARKET_EVENT",
+        "required_fields_complete": true,
+        "rating_effect": "NONE",
+        "rule_id": "AR-CONFIRMED-MARKET-EVENT"
+      },
+      {
+        "review_status": "PENDING_REVIEW",
+        "required_fields_complete": true,
+        "rating_effect": "WARNING",
+        "rule_id": "AR-PENDING-REVIEW"
+      },
+      {
+        "review_status": "UNRESOLVED",
+        "required_fields_complete": true,
+        "rating_effect": "WARNING",
+        "rule_id": "AR-UNRESOLVED"
+      },
+      {
+        "review_status": "UNKNOWN_CAUSE",
+        "required_fields_complete": true,
+        "rating_effect": "WARNING",
+        "rule_id": "AR-UNKNOWN-CAUSE"
+      },
+      {
+        "required_fields_complete": false,
+        "rating_effect": "UNASSESSED",
+        "rule_id": "QF007",
+        "reason_code": "ANOMALY_REVIEW_EVIDENCE_INCOMPLETE"
+      }
+    ],
+    "qf005_evidence_contract": {
+      "review_status": "CONFIRMED_DATA_ERROR",
+      "required_fields": [
+        "fingerprint",
+        "review_id",
+        "review_status",
+        "reviewer",
+        "reviewed_at",
+        "evidence_reference",
+        "reason_code",
+        "review_version"
+      ],
+      "field_sources": {
+        "fingerprint": "factor_quality_anomaly_reviews.anomaly_fingerprint",
+        "review_id": "factor_quality_anomaly_reviews.id",
+        "review_status": "factor_quality_anomaly_reviews.review_status",
+        "reviewer": "factor_quality_anomaly_reviews.reviewer",
+        "reviewed_at": "factor_quality_anomaly_reviews.reviewed_at",
+        "evidence_reference": "evidence_json.evidence_reference",
+        "reason_code": "evidence_json.reason_code",
+        "review_version": "evidence_json.review_version"
+      },
+      "source_reason_codes": [
+        "CRITICAL_SOURCE_MISSING",
+        "CRITICAL_SOURCE_UNVERIFIABLE"
+      ],
+      "rule_id": "QF005",
+      "additional_rule_id": "QF004",
+      "required_fields_complete_required": true,
+      "reviewed_at_within_as_of_cutoff_required": true
+    },
+    "preclassification_defaults": {
+      "EXTREME_MOVE_CANDIDATE": "PENDING_REVIEW",
+      "FACTOR_ARITHMETIC_ERROR_CANDIDATE": "PENDING_REVIEW",
+      "UNCLASSIFIED": "UNKNOWN_CAUSE",
+      "UNCLASSIFIED_EVIDENCE_ERROR": "UNKNOWN_CAUSE"
+    },
+    "mixed_candidate_precedence": [
+      "CONFIRMED_DATA_ERROR",
+      "ANOMALY_REVIEW_EVIDENCE_INVALID",
+      "UNKNOWN_CAUSE",
+      "UNRESOLVED",
+      "PENDING_REVIEW",
+      "CONFIRMED_MARKET_EVENT"
+    ],
+    "mixed_candidate_rating_rule": "any CONFIRMED_DATA_ERROR wins FAIL; else any invalid/history-ineligible review evidence yields UNASSESSED; else any warning semantic status yields WARNING; else all confirmed market events leave the check non-downgraded.",
+    "candidate_absence_on_warning": {
+      "rule_id": "QF007",
+      "reason_code": "ANOMALY_CANDIDATE_EVIDENCE_MISSING",
+      "rating_effect": "UNASSESSED"
+    },
+    "candidate_present_on_pass": {
+      "rule_id": "QF010",
+      "reason_code": "ANOMALY_CANDIDATE_RESULT_INCONSISTENT",
+      "rating_effect": "UNASSESSED"
+    },
+    "fingerprint_required_fields": [
+      "factor_code",
+      "construction_version",
+      "factor_definition_version",
+      "rule_version",
+      "check_code",
+      "detection_method",
+      "observation_date",
+      "period_label",
+      "original_return",
+      "metric_name",
+      "metric_value",
+      "detection_parameters",
+      "raw_evidence"
+    ],
+    "reviewer_required_for_resolved_statuses": true
+  },
+  "check_status_matrix": {
+    "COV001": {
+      "PASS": [
+        "PASS_DEFAULT"
+      ],
+      "WARNING": [
+        "W-COV001",
+        "QF007"
+      ],
+      "FAIL": [
+        "QF011",
+        "QF007"
+      ],
+      "NA": [
+        "QF007"
+      ]
+    },
+    "COV002": {
+      "PASS": [
+        "PASS_DEFAULT"
+      ],
+      "WARNING": [
+        "W-COV002",
+        "QF007"
+      ],
+      "NA": [
+        "QF007"
+      ]
+    },
+    "COV003": {
+      "PASS": [
+        "PASS_DEFAULT"
+      ],
+      "WARNING": [
+        "W-COV003",
+        "QF007"
+      ],
+      "FAIL": [
+        "QF011",
+        "QF007"
+      ],
+      "NA": [
+        "QF007"
+      ]
+    },
+    "COV004": {
+      "PASS": [
+        "PASS_DEFAULT"
+      ],
+      "WARNING": [
+        "W-COV004",
+        "QF007"
+      ],
+      "FAIL": [
+        "QF011",
+        "QF007"
+      ],
+      "NA": [
+        "QF007"
+      ]
+    },
+    "COV005": {
+      "PASS": [
+        "PASS_DEFAULT"
+      ],
+      "FAIL": [
+        "QF011",
+        "QF007"
+      ],
+      "NA": [
+        "QF007"
+      ]
+    },
+    "COV006": {
+      "PASS": [
+        "PASS_DEFAULT"
+      ],
+      "WARNING": [
+        "W-COV006",
+        "QF007"
+      ],
+      "FAIL": [
+        "QF011",
+        "QF007"
+      ],
+      "NA": [
+        "QF007"
+      ]
+    },
+    "CON001": {
+      "PASS": [
+        "PASS_DEFAULT"
+      ],
+      "WARNING": [
+        "QF006",
+        "QF007"
+      ],
+      "NA": [
+        "QF007"
+      ]
+    },
+    "CON002": {
+      "PASS": [
+        "PASS_DEFAULT"
+      ],
+      "FAIL": [
+        "QF006",
+        "QF007"
+      ],
+      "NA": [
+        "QF007"
+      ]
+    },
+    "CON003": {
+      "PASS": [
+        "PASS_DEFAULT"
+      ],
+      "FAIL": [
+        "QF006",
+        "QF007"
+      ],
+      "NA": [
+        "QF007"
+      ]
+    },
+    "CON004": {
+      "PASS": [
+        "PASS_DEFAULT"
+      ],
+      "FAIL": [
+        "QF006",
+        "QF007"
+      ],
+      "NA": [
+        "QF007"
+      ]
+    },
+    "CON005": {
+      "PASS": [
+        "PASS_DEFAULT"
+      ],
+      "FAIL": [
+        "QF006",
+        "QF007"
+      ],
+      "NA": [
+        "QF007"
+      ]
+    },
+    "CON006": {
+      "PASS": [
+        "PASS_DEFAULT"
+      ],
+      "FAIL": [
+        "QF006",
+        "QF007"
+      ],
+      "NA": [
+        "QF007"
+      ]
+    },
+    "ANOM001": {
+      "PASS": [
+        "PASS_DEFAULT"
+      ],
+      "WARNING": [
+        "ANOMALY_REVIEW_POLICY"
+      ],
+      "NA": [
+        "QF007"
+      ]
+    },
+    "ANOM002": {
+      "PASS": [
+        "PASS_DEFAULT"
+      ],
+      "WARNING": [
+        "ANOMALY_REVIEW_POLICY"
+      ],
+      "NA": [
+        "QF007"
+      ]
+    },
+    "ANOM003": {
+      "PASS": [
+        "PASS_DEFAULT"
+      ],
+      "WARNING": [
+        "ANOMALY_REVIEW_POLICY"
+      ],
+      "NA": [
+        "QF007"
+      ]
+    },
+    "VAL001": {
+      "PASS": [
+        "PASS_DEFAULT"
+      ],
+      "FAIL": [
+        "QF003",
+        "QF007"
+      ],
+      "NA": [
+        "QF007"
+      ]
+    },
+    "VAL002": {
+      "PASS": [
+        "PASS_DEFAULT"
+      ],
+      "FAIL": [
+        "QF003",
+        "QF007"
+      ],
+      "NA": [
+        "QF007"
+      ]
+    },
+    "VAL003": {
+      "PASS": [
+        "PASS_DEFAULT"
+      ],
+      "WARNING": [
+        "W-VAL003",
+        "QF007"
+      ],
+      "NA": [
+        "QF007"
+      ]
+    },
+    "FRESH001": {
+      "PASS": [
+        "PASS_DEFAULT"
+      ],
+      "WARNING": [
+        "W-FRESH001",
+        "QF007"
+      ],
+      "FAIL": [
+        "QF002",
+        "QF007"
+      ],
+      "NA": [
+        "QF007"
+      ]
+    },
+    "SRC001": {
+      "PASS": [
+        "PASS_DEFAULT"
+      ],
+      "WARNING": [
+        "W-SRC001",
+        "QF007"
+      ],
+      "NA": [
+        "NA_LEGAL_REFERENCE",
+        "QF007"
+      ]
+    },
+    "SRC002": {
+      "PASS": [
+        "PASS_DEFAULT"
+      ],
+      "WARNING": [
+        "W-SRC002",
+        "QF007"
+      ],
+      "NA": [
+        "NA_LEGAL_REFERENCE",
+        "QF007"
+      ]
+    },
+    "SRC003": {
+      "PASS": [
+        "PASS_DEFAULT"
+      ],
+      "WARNING": [
+        "W-SRC003",
+        "QF007"
+      ],
+      "NA": [
+        "NA_LEGAL_REFERENCE",
+        "QF007"
+      ]
+    },
+    "ASOF001": {
+      "PASS": [
+        "PASS_DEFAULT"
+      ],
+      "FAIL": [
+        "QF001",
+        "QF007"
+      ]
+    },
+    "ASOF002": {
+      "PASS": [
+        "PASS_ASOF002_STRICT",
+        "QF008"
+      ],
+      "WARNING": [
+        "QF008"
+      ]
+    }
+  },
+  "check_matrix_evaluation": {
+    "order": "first_matching_rule_in_the_list",
+    "result_status_aliases_applied_before_lookup": true,
+    "unmatched_policy": "condition_not_met"
+  },
+  "quality_run_policy": {
+    "quality_run_not_found": {
+      "action": "REJECT_RATING_REQUEST",
+      "rule_id": "REQUEST_ERROR",
+      "reason_code": "QUALITY_RUN_NOT_FOUND",
+      "message": "指定的质量运行不存在，不能产生可追溯评级。"
+    },
+    "quality_run_not_success": {
+      "rating": "UNASSESSED",
+      "rule_id": "QF009",
+      "reason_code": "QUALITY_RUN_NOT_SUCCESS",
+      "message": "质量运行未成功完成。"
+    },
+    "factor_not_found": {
+      "action": "REJECT_RATING_REQUEST",
+      "rule_id": "REQUEST_ERROR",
+      "reason_code": "FACTOR_NOT_FOUND",
+      "message": "因子不在 factor_catalog 中。"
+    },
+    "factor_without_generated_series": {
+      "rating": "UNASSESSED",
+      "rule_id": "QF009",
+      "reason_code": "NO_GENERATED_SERIES",
+      "message": "因子没有已生成的收益序列，不得默认 PASS。"
+    },
+    "factor_without_quality_checks": {
+      "rating": "UNASSESSED",
+      "rule_id": "QF009",
+      "reason_code": "NO_QUALITY_CHECKS",
+      "message": "指定质量运行中没有该因子的检查记录。"
+    },
+    "missing_required_check": {
+      "rating": "UNASSESSED",
+      "rule_id": "QF009",
+      "reason_code": "MISSING_REQUIRED_CHECK",
+      "message": "该因子缺少必要质量检查项。"
+    },
+    "unknown_check_code": {
+      "rating": "UNASSESSED",
+      "rule_id": "QF009",
+      "reason_code": "UNKNOWN_CHECK_RULE",
+      "message": "检查码不在评级规则目录中。"
+    },
+    "duplicate_check_code": {
+      "rating": "UNASSESSED",
+      "rule_id": "QF010",
+      "reason_code": "DUPLICATE_CHECK_CODE",
+      "message": "同一因子存在重复检查码记录。"
+    },
+    "unexpected_result_status": {
+      "rating": "UNASSESSED",
+      "rule_id": "QF010",
+      "reason_code": "UNEXPECTED_CHECK_STATUS",
+      "message": "检查状态不在该检查允许集合中。"
+    },
+    "na_without_reason": {
+      "rating": "UNASSESSED",
+      "rule_id": "QF007",
+      "reason_code": "NA_REASON_MISSING",
+      "message": "NA 检查没有明确的不适用理由。"
+    },
+    "unknown_quality_rule_version": {
+      "rating": "UNASSESSED",
+      "rule_id": "QF010",
+      "reason_code": "UNSUPPORTED_QUALITY_RULE_VERSION",
+      "message": "质量规则版本未登记为兼容。"
+    },
+    "future_incompatible_quality_rule_version": {
+      "action": "REJECT_RATING_REQUEST",
+      "rule_id": "REQUEST_ERROR",
+      "reason_code": "FUTURE_INCOMPATIBLE_QUALITY_RULE_VERSION",
+      "message": "质量规则版本高于已登记版本，拒绝评级。"
+    },
+    "missing_rule_config": {
+      "rating": "UNASSESSED",
+      "rule_id": "QF010",
+      "reason_code": "RATING_RULE_FILE_MISSING",
+      "message": "评级规则文件缺失或无法读取。"
+    },
+    "required_asof_evidence_field_missing": {
+      "rating": "UNASSESSED",
+      "rule_id": "QF008",
+      "reason_code": "INSUFFICIENT_ASOF_EVIDENCE",
+      "message": "ASOF002 未提供独立的 system_replay_available/source_asof_evidence_complete 证据字段。"
+    },
+    "duplicate_or_orphan_checks": {
+      "rating": "UNASSESSED",
+      "rule_id": "QF010",
+      "reason_code": "CHECK_ASSOCIATION_INVALID",
+      "message": "检查记录无法正确关联到因子或质量运行。"
+    },
+    "report_check_mismatch": {
+      "rating": "UNASSESSED",
+      "rule_id": "QF010",
+      "reason_code": "QUALITY_RUN_REPORT_CHECK_MISMATCH",
+      "message": "质量报告与检查明细不一致。"
+    },
+    "data_digest_mismatch": {
+      "rating": "UNASSESSED",
+      "rule_id": "QF010",
+      "reason_code": "DATA_DIGEST_MISMATCH",
+      "message": "计算数据摘要与质量运行/既有摘要不一致。"
+    },
+    "never_use_as_rating_input": [
+      "factor_catalog.quality_status",
+      "availability_status"
+    ],
+    "factor_definition_provenance_missing": {
+      "rating": "UNASSESSED",
+      "rule_id": "QF010",
+      "reason_code": "FACTOR_DEFINITION_VERSION_MISSING",
+      "message": "质量运行缺少可对应的因子定义版本来源。"
+    },
+    "construction_version_provenance_missing": {
+      "rating": "UNASSESSED",
+      "rule_id": "QF010",
+      "reason_code": "CONSTRUCTION_VERSION_MISSING",
+      "message": "质量运行缺少可对应的因子构建版本来源。"
+    },
+    "quality_run_as_of_mismatch": {
+      "rating": "UNASSESSED",
+      "rule_id": "QF010",
+      "reason_code": "QUALITY_RUN_AS_OF_MISMATCH",
+      "message": "请求 as-of 与质量运行 as-of 不一致。"
+    },
+    "factor_calculation_error": {
+      "rating": "UNASSESSED",
+      "rule_id": "QF009",
+      "reason_code": "RATING_CALCULATION_ERROR",
+      "message": "因子评级计算失败，不得伪装为成功。"
+    },
+    "condition_not_met": {
+      "rating": "UNASSESSED",
+      "rule_id": "QF007",
+      "reason_code": "CHECK_EVIDENCE_INSUFFICIENT",
+      "message": "检查状态有映射但证据条件不满足；能确认的硬性失败/警告不成立，不能视为通过。"
+    },
+    "quality_run_id_requirement": {
+      "field": "quality_run_id",
+      "type": "integer factor_quality_runs.id",
+      "must_reference_existing_run": true,
+      "no_virtual_or_synthetic_run_id": true,
+      "single_factor_requests": "quality_run.factor_code 必须为空（多因子运行）或等于请求因子",
+      "all_factor_batch_requests": "quality_run.factor_code 必须为空（多因子运行）；不得用单因子质量运行进行全目录批量评级"
+    },
+    "quality_run_factor_mismatch": {
+      "action": "REJECT_RATING_REQUEST",
+      "rule_id": "REQUEST_ERROR",
+      "reason_code": "QUALITY_RUN_FACTOR_MISMATCH",
+      "message": "质量运行属于其他因子，不能用于当前因子。"
+    },
+    "check_rule_version_mismatch": {
+      "rating": "UNASSESSED",
+      "rule_id": "QF010",
+      "reason_code": "CHECK_RULE_VERSION_MISMATCH",
+      "message": "检查行 rule_version 与质量运行版本不一致，禁止混用不同规则版本的检查记录。"
+    },
+    "quality_run_batch_scope_mismatch": {
+      "action": "REJECT_RATING_REQUEST",
+      "rule_id": "REQUEST_ERROR",
+      "reason_code": "QUALITY_RUN_SCOPE_MISMATCH",
+      "message": "全目录批量评级要求多因子质量运行；请改用明确覆盖因子的质量运行。"
+    }
+  },
+  "evidence_policy": {
+    "asof_required_fields": [
+      "system_replay_available",
+      "source_asof_evidence_complete"
+    ],
+    "strict_historical_evidence_formula": "system_replay_available AND source_asof_evidence_complete",
+    "missing_or_incomplete_historical_evidence_effect": {
+      "rating": "UNASSESSED",
+      "rule_id": "QF008",
+      "reason_code": "INSUFFICIENT_ASOF_EVIDENCE"
+    },
+    "available_at_policy": "不得把 observation_date 默认成 available_at；可用性必须由显式字段/证据给出。",
+    "revision_policy": "历史修订必须有修订时间/版本证据；缺失时不得声明严格可复现。",
+    "warning_evidence_policy": "WARNING 仅在证据充分、可解释且未达到硬性否决时使用；证据不足的 WARNING 由 QF007/QF008 降级为 UNASSESSED。",
+    "na_policy": {
+      "requires_reason": true,
+      "legal_na_check_codes": [
+        "SRC001",
+        "SRC002",
+        "SRC003"
+      ],
+      "legal_na_rule_id": "NA_LEGAL_REFERENCE",
+      "nonlegal_na_rule_id": "QF007"
+    },
+    "check_result_evidence_status": "由命中的规则或证据条件决定；带 INSUFFICIENT 的规则产出 UNASSESSED。",
+    "strict_asof_fields_storage": "评级结果必须独立保存 system_replay_available 与 source_asof_evidence_complete（不是合并成一个布尔值）。",
+    "strict_historical_evidence_matrix": [
+      {
+        "system_replay_available": true,
+        "source_asof_evidence_complete": true,
+        "strict_historical_evidence": "COMPLETE"
+      },
+      {
+        "system_replay_available": true,
+        "source_asof_evidence_complete": false,
+        "strict_historical_evidence": "INSUFFICIENT"
+      },
+      {
+        "system_replay_available": false,
+        "source_asof_evidence_complete": true,
+        "strict_historical_evidence": "INSUFFICIENT"
+      },
+      {
+        "system_replay_available": false,
+        "source_asof_evidence_complete": false,
+        "strict_historical_evidence": "INSUFFICIENT"
+      }
+    ],
+    "fields_must_be_independent": true,
+    "no_merge_or_inference_between_fields": true,
+    "missing_or_null_evidence_effect": "INSUFFICIENT",
+    "coverage_evidence": {
+      "threshold_source": "quality_rule_2.1.4",
+      "hard_fail_requires_complete_evidence": true,
+      "missing_or_partial_reference_calendar_effect": "UNASSESSED / QF007",
+      "rule_id": "QF011"
+    },
+    "quality_rule_version_policy": "quality rule 2.1.4 remains the quality-check rule; C3-1 adds only the independent evidence field required for rating."
+  },
+  "digest_policy": {
+    "algorithm": "sha256",
+    "format": "sha256:<hex>",
+    "canonicalization": "UTF-8 JSON with sorted keys and stable separators",
+    "factor_input_fields": [
+      "factor_id",
+      "as_of_date",
+      "quality_run_id",
+      "quality_rule_version",
+      "rating_rule_version",
+      "factor_definition_version",
+      "construction_version",
+      "checks",
+      "anomaly_review_evidence"
+    ],
+    "check_fields": [
+      "factor_code",
+      "check_code",
+      "check_category",
+      "severity",
+      "result_status",
+      "actual_value",
+      "expected_value",
+      "affected_count",
+      "affected_dates",
+      "details",
+      "rule_version"
+    ],
+    "excluded_runtime_fields": [
+      "quality check id",
+      "quality check quality_run_id",
+      "quality check created_at",
+      "generated_at",
+      "temporary database paths"
+    ],
+    "mismatch_rule_id": "QF010",
+    "mismatch_effect": "UNASSESSED",
+    "batch_input_digest_fields": [
+      "as_of_date",
+      "quality_run_id",
+      "quality_rule_version",
+      "rating_rule_version",
+      "factor_data_digests_sorted"
+    ],
+    "rule": "data_digest 必须可由质量运行和因子元数据重算；重算结果与已记录摘要不一致时触发 QF010，不得返回 PASS。",
+    "factor_definition_version_source": "quality run build provenance: factor_data_runs.catalog_version",
+    "construction_version_source": "factor_data_runs.construction_version",
+    "provenance_missing_effect": "QF010 / UNASSESSED",
+    "review_input_fields": [
+      "as_of_date",
+      "reviewed_at_cutoff_used",
+      "eligible_review_id",
+      "review_status",
+      "reviewer",
+      "reviewed_at",
+      "evidence_reference",
+      "reason_code",
+      "review_version",
+      "preclassification_default"
+    ],
+    "review_inputs_included": true,
+    "review_note": "人工核验结论是评级输入；只有 reviewed_at 在 as_of_date 截止时点内且结构有效的记录进入摘要。未来核验不得改变历史评级摘要。"
+  },
+  "aggregation": {
+    "rating_states": [
+      "PASS",
+      "WARNING",
+      "FAIL",
+      "UNASSESSED"
+    ],
+    "rating_priority": [
+      "FAIL",
+      "UNASSESSED",
+      "WARNING",
+      "PASS"
+    ],
+    "matrix": [
+      {
+        "hard_fail": true,
+        "evidence_gap": "ANY",
+        "warning": "ANY",
+        "rating": "FAIL"
+      },
+      {
+        "hard_fail": false,
+        "evidence_gap": true,
+        "warning": "ANY",
+        "rating": "UNASSESSED"
+      },
+      {
+        "hard_fail": false,
+        "evidence_gap": false,
+        "warning": true,
+        "rating": "WARNING"
+      },
+      {
+        "hard_fail": false,
+        "evidence_gap": false,
+        "warning": false,
+        "rating": "PASS"
+      }
+    ],
+    "confirmed_data_error_priority": true,
+    "empty_applicable_checks": "UNASSESSED",
+    "no_quality_run": "REJECT_RATING_REQUEST",
+    "count_semantics": {
+      "basis": "actual quality check rows present for the factor",
+      "effective_status_basis": "rule-resolved effective status after anomaly review policy",
+      "counts": [
+        "passed_checks",
+        "warning_checks",
+        "failed_checks",
+        "unassessed_checks",
+        "na_checks"
+      ],
+      "missing_checks_counted_in_counts": false,
+      "missing_checks_recorded_as": "evidence_gaps via QF009/QF010"
+    }
+  },
+  "output_contract": {
+    "factor_rating_fields": [
+      "factor_id",
+      "rating",
+      "as_of_date",
+      "rating_rule_version",
+      "quality_rule_version",
+      "quality_run_id",
+      "data_digest",
+      "hard_failures",
+      "evidence_gaps",
+      "warnings",
+      "passed_checks",
+      "warning_checks",
+      "failed_checks",
+      "unassessed_checks",
+      "na_checks",
+      "rating_reasons",
+      "generated_at",
+      "system_replay_available",
+      "source_asof_evidence_complete",
+      "factor_definition_version",
+      "construction_version"
+    ],
+    "rating_run_fields": [
+      "rating_run_id",
+      "as_of_date",
+      "quality_run_id",
+      "rating_rule_version",
+      "quality_rule_version",
+      "generated_at",
+      "input_digest",
+      "run_status",
+      "error_summary",
+      "results"
+    ],
+    "quality_run_id_type": "integer factor_quality_runs.id",
+    "factor_id_identifier": "same value as factor_catalog.factor_code",
+    "rating_reasons_shape": "array of objects {reason_code, message}",
+    "boolean_evidence_fields": [
+      "system_replay_available",
+      "source_asof_evidence_complete"
+    ],
+    "status_policy": "A FAIL result is always FAIL, even if evidence gaps also exist; UNASSESSED requires no hard failure.",
+    "review_evidence_fields": [
+      "fingerprint",
+      "review_id",
+      "review_status",
+      "reviewer",
+      "reviewed_at",
+      "evidence_reference",
+      "reason_code",
+      "review_version"
+    ],
+    "review_evidence_shape": "array/object attached to anomaly-related hard_failures/warnings and explain results; contains the eight QF005 fields; detection results stay in original quality checks",
+    "quality_run_id_requirement": "integer factor_quality_runs.id; must exist and match factor scope",
+    "strict_evidence_fields_stored_independently": true
+  },
+  "batch_policy": {
+    "scope": "factor_catalog factors for the requested quality run",
+    "identify_all_catalog_factors": true,
+    "factor_without_series_or_checks": "UNASSESSED",
+    "per_factor_calculation_error": "UNASSESSED; run_status PARTIAL",
+    "run_statuses": [
+      "SUCCESS",
+      "PARTIAL",
+      "FAILED"
+    ],
+    "failed_batch_must_not_look_like_full_success": true,
+    "transactional_persistence": true,
+    "quality_run_scope_requirement": "factor_code must be null (multi-factor quality run); single-factor runs must not be used for the all-catalog batch",
+    "quality_run_scope_mismatch": {
+      "action": "REJECT_RATING_REQUEST",
+      "rule_id": "REQUEST_ERROR",
+      "reason_code": "QUALITY_RUN_SCOPE_MISMATCH"
+    },
+    "factor_scope_validation": "no factor may use another factor's single-factor quality run"
+  },
+  "version_roles": {
+    "quality_rule_version": {
+      "version": "2.1.4",
+      "role": "定义原始数据的质量检查逻辑与阈值；C3-1 只消费，不改变阈值或检查逻辑。",
+      "note": "ASOF002 的独立证据字段属于 C3-1 增量证据元数据，不升级质量规则版本。"
+    },
+    "rating_rule_version": {
+      "version": "2.1.5",
+      "role": "定义原始检查、证据、人工核验和状态优先级如何形成质量评级。"
+    }
+  }
+}

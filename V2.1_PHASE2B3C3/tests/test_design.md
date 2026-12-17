@@ -1,0 +1,192 @@
+# Phase 2B-3C-3 测试设计
+
+- **适用阶段：** C3-1 至 C3-3
+- **C3-0 已实现的配置校验：** `portfolio_system/tests/test_factor_quality_rating_rules.py`（14 项）
+- **测试基线：** 原有 199 项（`portfolio_system/tests` 193 + 根目录 `tests` 6）
+- **总目标：** C3 结束前新增不少于 35 项测试；覆盖 T301–T335、所有硬性规则分支、
+  证据/状态矩阵、历史人工核验 as-of、历史不可变、多因子隔离、API/DB 一致性和前端展示
+- **C3-1 强制新增：** T358–T365 历史人工核验 as-of 过滤测试，不得推迟到 C5
+
+## 1. 测试分层和文件规划
+
+实际可运行的 Python 测试放在 `portfolio_system/tests/`，以便统一由
+`python -m unittest discover -s portfolio_system\tests -t .` 发现。阶段目录保留设计映射。
+
+| 计划文件 | 内容 |
+|---|---|
+| `test_factor_quality_rating_rules.py` | C3-0 已存在（14 项）：24 检查码动态校验、规则字段、状态矩阵、异常语义/as-of 契约、NA/证据策略 |
+| `test_factor_quality_rating_basic.py` | T301–T310、T352–T356、T368 |
+| `test_factor_quality_rating_hard_fail.py` | T311–T317、T336–T343、T366 |
+| `test_factor_quality_rating_evidence.py` | T318–T328、T344–T351、T358–T365、T367 |
+| `test_factor_quality_rating_state_transitions.py` | T329–T335、T357 |
+| `test_factor_quality_rating_immutability.py` | T401–T403（C3-2） |
+| `test_factor_quality_rating_isolation.py` | T353、T354、T405（C3-1/C3-2） |
+| `test_factor_quality_rating_api.py` | T404（C3-2） |
+| C3-3 前端/API 测试 | T501–T503 |
+
+## 2. 测试数据与环境原则
+
+- 每个用例使用独立的临时数据库；复制 fixture，不在原 fixture 上修改；
+- 评级测试使用合成质量运行：每个已生成因子 24 条检查行，允许通过测试辅助器修改原始状态、
+  details、report_json、质量规则版本和人工核验记录；
+- fixture 的质量运行必须能被实际质量检查码清单校验，不能只按“24 条”假设；
+- 所有测试检查原始检查行未被评级过程重写/删除；
+- ASOF002 严格历史证据使用显式
+  `system_replay_available` 与 `source_asof_evidence_complete`；
+- T327 优先复用 C2 的未来修订扰动基础设施，在独立副本中产生未来修订数据后执行评级；
+- 人工核验测试在临时数据库中显式设置 `reviewed_at`（Asia/Shanghai 时区语义），
+  固定 as-of 日期，不依赖当前时间；
+- 不得向 `factor_quality_anomaly_reviews` 插入 Schema 17 不存在的 `CONFIRMED_VALID` /
+  `UNKNOWN_CAUSE` review_status；这些只能通过语义层验证，不修改数据库 CHECK 枚举；
+- T327/T328 等用独立副本；测试不触发生产迁移、服务重启或因子回归；
+- 测试辅助器和用例不得写入 `tenyuan/` 或 `portfolio_system/integrate.py` 的腾元整合改动。
+
+## 3. 核心测试 T301–T335
+
+### 3.1 基础与完整性
+
+| ID | 场景 | 关键输入 | 期望 |
+|---|---|---|---|
+| T301 | 所有适用检查 PASS | 24 条检查均 PASS；ASOF002 两项严格证据为 true；无异常候选 | `PASS`；无 hard failure / evidence gap / warning |
+| T302 | 普通 WARNING | 单个覆盖率 WARNING，其余通过；证据完整 | `WARNING`；命中对应 W-* 规则 |
+| T303 | 任一硬失败 | 单个确定性硬失败（如 CON002/QF006），其余通过 | `FAIL` |
+| T304 | 关键证据不足 | 检查无法验证（如参考缺失导致非合法 NA），无硬失败 | `UNASSESSED`，`QF007` |
+| T305 | 缺失关键检查 | 缺少一个必需检查码 | `UNASSESSED`，`QF009` / `MISSING_REQUIRED_CHECK` |
+| T306 | NA 无理由 | SRC001 为 NA 且 details.reason 为空 | `UNASSESSED`，`QF007` / `NA_REASON_MISSING` |
+| T307 | 合法 NA 且其余通过 | SRC001–003 为 NA，理由完整；其余 21 条 PASS | `PASS`，`na_checks=3` |
+| T308 | 未知适用检查 | 额外插入未知检查码；其余通过 | `UNASSESSED`，`QF009` / `UNKNOWN_CHECK_RULE` |
+| T309 | 无检查记录 | 因子存在但没有检查行，例如未生成收益序列 | `UNASSESSED`，`QF009` |
+| T310 | 质量运行不存在 | 请求任意不存在的 quality_run_id，或构造虚拟 ID | 拒绝评级请求；不产生可追溯的成功评级 |
+
+### 3.2 硬性失败分支
+
+| ID | 场景 | 关键输入 | 期望 |
+|---|---|---|---|
+| T311 | ASOF001 FAIL | ASOF001 原始 FAIL 且明细完整 | `FAIL`，`QF001` |
+| T312 | FRESH001 FAIL | FRESH001 原始 FAIL，沿用现有阈值 | `FAIL`，`QF002` |
+| T313 | VAL001 FAIL | VAL001 原始 FAIL | `FAIL`，`QF003` / `RETURN_RECONSTRUCTION_MISMATCH` |
+| T314 | VAL002 FAIL | VAL002 原始 FAIL | `FAIL`，`QF003` / `RETURN_BASIS_MISMATCH` |
+| T315 | CONFIRMED_DATA_ERROR | 截至 as-of 的有效核验为 `CONFIRMED_DATA_ERROR`，结构字段完整 | `FAIL`，`QF004` |
+| T316 | 其余 PASS + 硬失败 | 23 条 PASS 加一个硬失败 | `FAIL`；硬失败不得被 PASS 多数抵消 |
+| T317 | 硬失败 + 证据不足 | 一个硬失败同时 ASOF002 证据不足 | `FAIL`；证据不足不得掩盖硬失败 |
+
+### 3.3 证据、异常与 as-of
+
+| ID | 场景 | 关键输入 | 期望 |
+|---|---|---|---|
+| T318 | 仅待核验异常 | ANOM001 原始 WARNING，截至 as-of 最新核验 PENDING_REVIEW；其余通过 | `WARNING`；包含待核验数量 |
+| T319 | 仅有效市场事件异常 | ANOM001 原始 WARNING，核验为 `CONFIRMED_MARKET_EVENT`（语义别名 `CONFIRMED_VALID`）；其余通过 | `PASS`；该异常不降级 |
+| T320 | 未知原因异常 | ANOM001 原始 WARNING，候选预分类 UNCLASSIFIED 且无核验；其余通过 | `WARNING`，`ANOMALY_UNKNOWN_CAUSE` |
+| T321 | ASOF002 证据不足 | ASOF002 WARNING，无硬失败 | `UNASSESSED`，`QF008` |
+| T322 | 系统重放可用、来源不完整 | `system_replay_available=true`、`source_asof_evidence_complete=false` 或缺失 | `UNASSESSED`，`QF008` |
+| T323 | 来源完整、系统重放不可用 | `source_asof_evidence_complete=true`、`system_replay_available=false` | `UNASSESSED`，`QF008` |
+| T324 | 两项严格证据均完整 | 两项均为 true，其余检查通过 | 允许继续评级；无其他问题时 `PASS` |
+| T325 | 缺少 available_at | 因子行缺少显式 available_at | 不得 `PASS`；ASOF002 证据不足 → `UNASSESSED`（`QF008`） |
+| T326 | 缺少历史修订证据 | ASOF002 报告缺失修订历史/版本证据 | `UNASSESSED`，`QF008` |
+| T327 | 未来修订进入输入 | 在独立副本中设置 T 之后修订；重新执行 as-of 评级 | 时间合规/证据检查触发；不得 `PASS`（按实际检查为 `QF001` 或 `QF008`） |
+| T328 | 摘要/质量运行不一致 | 质量报告/摘要与检查行或重算摘要不一致 | `UNASSESSED`，`QF010` |
+
+### 3.4 评级状态转换
+
+| ID | 转换 | 构造方法 | 期望 |
+|---|---|---|---|
+| T329 | UNASSESSED → PASS | 先缺证据，再在新运行中补齐证据/检查 | 新结果 `PASS`；旧结果保留 |
+| T330 | PASS → FAIL | 在新运行中引入确定性硬失败 | 新结果 `FAIL` |
+| T331 | PASS → WARNING | 在新运行中引入普通 WARNING | 新结果 `WARNING` |
+| T332 | WARNING → PASS | 移除 WARNING 后新建运行 | 新结果 `PASS` |
+| T333 | FAIL → PASS | 移除硬失败且其余通过 | 新结果 `PASS` |
+| T334 | FAIL → UNASSESSED | 移除硬失败，但保留 ASOF 证据缺口 | 新结果 `UNASSESSED` |
+| T335 | 规则版本变化 | 使用新的评级规则版本创建新运行 | 产生新运行；旧运行/旧结果不可变 |
+
+## 4. C3-1 扩展分支测试
+
+| ID | 场景 | 期望 |
+|---|---|---|
+| T336 | QF005：有效 `CONFIRMED_DATA_ERROR` + 完整结构化核验证据 + `reason_code=CRITICAL_SOURCE_MISSING`（及 `CRITICAL_SOURCE_UNVERIFIABLE` 变体） | `FAIL`；保留 QF004/QF005 证据；缺失或无效字段不自动升级 QF005 |
+| T337 | QF006：CON001 重复日期明细完整，原始 WARNING；另测明细缺失 | 完整：`FAIL`，QF006；不完整：`UNASSESSED`，QF007；不存在 CON001 轻微缺口 WARNING 分支 |
+| T338 | QF006：CON002–CON006 各类确定性失败（冲突、顺序、频率/周期、日期、范围） | 全部 `FAIL`；原因码逐项正确 |
+| T339 | QF011：COV001 FAIL 且证据完整 | `FAIL` |
+| T340 | QF011：COV003 FAIL 且证据完整 | `FAIL` |
+| T341 | QF011：COV004 FAIL 且证据完整 | `FAIL` |
+| T342 | QF011：COV005 FAIL 且证据完整 | `FAIL` |
+| T343 | COV006：缺/部分参考日历导致 FAIL；另测参考日历完整、真实覆盖违反硬阈值 | 缺/部分 → `UNASSESSED`（QF007）；完整 → `FAIL`（QF011） |
+| T344 | QF007：ANOM002/ANOM003 因历史/波动证据不足为 NA | `UNASSESSED`（QF007） |
+| T345 | QF007：VAL003 来源缺失或空重建导致证据不足 | `UNASSESSED`，不用普通 VAL003 WARNING |
+| T346 | QF007/QF008：FRESH001 WARNING 但原因证据不完整或 UNKNOWN_CAUSE | `UNASSESSED`（QF007），不是 WARNING |
+| T347 | QF010：检查行 rule_version 与质量运行不一致 | `UNASSESSED`，QF010 / `CHECK_RULE_VERSION_MISMATCH` |
+| T348 | QF010：report_json 汇总与检查行计数不一致 | `UNASSESSED`，`QUALITY_RUN_REPORT_CHECK_MISMATCH` |
+| T349 | QF010：因子定义版本/构建版本来源缺失 | `UNASSESSED`，QF010 |
+| T350 | 质量规则版本未知/未来不兼容 | 未知 → `UNASSESSED`；未来不兼容 → 拒绝请求 |
+| T351 | 评级规则文件缺失/不可读 | 不得 `PASS`；`UNASSESSED`，`RATING_RULE_FILE_MISSING` |
+| T352 | 全部 13 个因子目录识别 | 5 个生成因子可评级；8 个无序列因子为 `UNASSESSED`，无默认 PASS |
+| T353 | 多因子隔离 | 修改/破坏一个因子的质量证据不改变其他因子结果 |
+| T354 | 批量部分失败记录 | 单因子计算异常产生 `UNASSESSED` 结果，运行 `PARTIAL`，不得伪装全量成功 |
+| T355 | 计数语义 | 五类计数只统计实际检查行；缺失检查仅进入 evidence_gaps |
+| T356 | 无副作用 | 评级前后 factor_return_series、factor_catalog.quality_status、质量快照和原检查行保持不变 |
+| T357 | 确定性重跑 | 相同输入、相同规则版本重跑的 data_digest 和原因码一致 |
+
+## 5. C3-1 历史人工核验 as-of 测试（必须）
+
+| ID | 场景 | 期望 |
+|---|---|---|
+| T358 | 12月10日质量检查只有12月15日核验，查询 T=12月10日 | 未来核验被忽略；候选保持 `PENDING_REVIEW`，不得体现12月15日结论 |
+| T359 | `reviewed_at` 在 T 当天或之前（含 T 当天结束边界） | 该核验在 as-of T 查询中可见；记录/时间边界确定 |
+| T360 | 多个 eligible 记录，按 `reviewed_at DESC, id DESC`；另存在 reviewed_at>T 的更新记录 | 选择最新 eligible 记录；未来记录完全不影响结果 |
+| T361 | 先有 T 的历史评级，再追加晚于 T 的核验；重新查询/重算历史 | 旧历史评级结果不变；新评级运行才可使用新核验 |
+| T362 | 最新 eligible 记录缺 reviewer/证据/review_version 等必要字段 | 该异常 `UNASSESSED`（QF007 / ANOMALY_REVIEW_EVIDENCE_INCOMPLETE）；不得回退旧记录 |
+| T363 | 核验指纹、因子、质量运行关联或 previous_review_id 链无效 | `UNASSESSED`；未来无效记录不污染 as-of T |
+| T364 | QF005 的 8 项结构化核验证据正反例；含 PENDING 允许 reviewer 缺失 | 完整且来源原因匹配 → QF005；缺字段/无效 → 不自动 QF005，按 QF007/UNASSESSED |
+| T365 | 直接调用 `resolve_anomaly_review(fingerprint, as_of_date)` 的边界/排序/无写入测试 | 结果确定、只读、与 4 节筛选一致；不伪造 CONFIRMED_VALID/UNKNOWN_CAUSE 数据库状态 |
+
+## 6. 其他 C3-1 冻结规则与基线测试
+
+| ID | 场景 | 期望 |
+|---|---|---|
+| T366 | 质量运行引用/范围：缺失运行、虚拟 ID、其他因子单因子运行、批量用单因子运行、混用检查规则版本 | 缺失/错因子/批量单因子 → 拒绝；混用版本 → QF010/UNASSESSED；不得借用其他因子检查 |
+| T367 | 独立历史证据字段：C3-1 输出/持久化同时保留 replay 与 source，不互相推断；质量规则版本保持 2.1.4 | 两个字段独立保存；质量规则版本仍为 2.1.4；ASOF002 源证据不完整时 QF008 |
+| T368 | 当前五个因子规则推导复现 | 使用 C2 生产副本或等价夹具中的五个因子（FRESH001 FAIL、ASOF002 证据不足）推导均为 `FAIL`；只做临时/独立环境验证，不修改生产 |
+
+## 7. C3-2 持久化、不可变性与 API 测试
+
+| ID | 场景 | 期望 |
+|---|---|---|
+| T401 | 追加式历史/触发器 | 对评级运行和结果执行 UPDATE/DELETE 被数据库拒绝；旧历史保留 |
+| T402 | 新核验/新运行兼容 | 新核验、新质量运行或新规则版本只新增评级运行；旧运行结果不被重写 |
+| T403 | 事务与失败记录 | 结果写入失败时无部分成功；失败/部分失败运行明确记录，查询不伪造成功 |
+| T404 | API/DB 一致性 | GET 列表、单因子、运行列表、运行详情、解释端点与数据库一致；只读、不改写 |
+| T405 | 无外部副作用 | 评级写入不改变 factor_catalog.quality_status、C4 快照、收益序列、现有质量运行/检查/核验 |
+
+## 8. C3-3 前端与回归
+
+| ID | 场景 | 期望 |
+|---|---|---|
+| T501 | 前端评级展示 | 展示当前评级、规则版本、as-of、质量运行 ID、证据、硬失败/缺口/警告原因、严格历史标记 |
+| T502 | 前端历史与一致性 | 历史评级可切换/查看；与 API 返回一致；不展示或推断 C5 研究准入 |
+| T503 | 全量回归与生产保持 | 原有 199 项全部通过；新增测试统计达标；生产仍为 Schema 15、未被迁移；服务未重启 |
+
+## 9. 硬性规则覆盖映射
+
+| 规则 | 必测用例 |
+|---|---|
+| QF001 | T311 |
+| QF002 | T312 |
+| QF003 | T313、T314 |
+| QF004 | T315、T336 |
+| QF005 | T336、T364 |
+| QF006 | T303、T337、T338 |
+| QF007 | T304、T306、T337、T343、T344、T345、T346、T362、T363 |
+| QF008 | T321、T322、T323、T324、T325、T326、T327、T367 |
+| QF009 | T305、T308、T309、T352、T354 |
+| QF010 | T328、T347、T348、T349、T350、T351、T366 |
+| QF011（已批准） | T339、T340、T341、T342、T343 |
+
+## 10. 验收门槛
+
+1. 原有 199 项测试全部通过；
+2. C3 新增测试不少于 35 项，且 T301–T335 全部实现；
+3. 所有硬性/证据规则分支有直接测试，覆盖率 100%（分支覆盖或等价逐分支测试）；
+4. T358–T365 历史人工核验 as-of 测试全部在 C3-1 完成；
+5. 状态矩阵的最高优先级在 T316/T317/T329–T335 得到验证；
+6. 历史追加式、不可修改/删除和多因子隔离由 C3-2 自动测试证明；
+7. API/DB/前端一致性由 C3-2/C3-3 测试证明；
+8. 生产库仍为 Schema 15，`factor_catalog.quality_status`、因子收益和 C4 快照未被 C3 修改。

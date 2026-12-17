@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="880" viewBox="0 0 1400 880" role="img" aria-labelledby="title desc">
+  <title id="title">Phase 2B-3C-3 Factor Quality Rating Engine - C3-0 architecture</title>
+  <desc id="desc">Read-only factor quality rating architecture: inputs, five engine layers, rating results, APIs and UI, with explicit non-goal boundaries.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#44546A"/>
+    </marker>
+    <style>
+      .title { font-family: "Segoe UI", "Microsoft YaHei", sans-serif; font-size: 28px; font-weight: 700; fill: #1F2D3D; }
+      .subtitle { font-family: "Segoe UI", "Microsoft YaHei", sans-serif; font-size: 14px; fill: #52606D; }
+      .section { font-family: "Segoe UI", "Microsoft YaHei", sans-serif; font-size: 18px; font-weight: 700; fill: #1F2D3D; }
+      .box-title { font-family: "Segoe UI", "Microsoft YaHei", sans-serif; font-size: 16px; font-weight: 600; fill: #102A43; }
+      .box-text { font-family: "Segoe UI", "Microsoft YaHei", sans-serif; font-size: 13px; fill: #334E68; }
+      .small { font-family: "Segoe UI", "Microsoft YaHei", sans-serif; font-size: 12px; fill: #486581; }
+      .mono { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; fill: #243B53; }
+      .input-box { fill: #F8FBFF; stroke: #627D98; stroke-width: 1.5; }
+      .engine-box { fill: #F2F8F4; stroke: #2F855A; stroke-width: 1.5; }
+      .result-box { fill: #FFF9F0; stroke: #B7791F; stroke-width: 1.5; }
+      .api-box { fill: #F5F3FF; stroke: #6B46C1; stroke-width: 1.5; }
+      .boundary { fill: #FFF5F5; stroke: #C53030; stroke-width: 2; stroke-dasharray: 8 5; }
+      .flow { stroke: #44546A; stroke-width: 2; fill: none; marker-end: url(#arrow); }
+    </style>
+  </defs>
+
+  <rect x="0" y="0" width="1400" height="880" fill="#FFFFFF"/>
+  <text x="40" y="48" class="title">Phase 2B-3C-3 因子质量评级引擎（C3-0 规则冻结）</text>
+  <text x="40" y="76" class="subtitle">Rating rule 2.1.5 · Quality rule 2.1.4 (unchanged) · review as-of cutoff · Production remains Schema 15</text>
+
+  <!-- Inputs -->
+  <rect x="30" y="105" width="290" height="610" rx="14" fill="#F8FBFF" stroke="#CBD2D9"/>
+  <text x="50" y="137" class="section">输入（只读）</text>
+
+  <rect x="48" y="155" width="254" height="62" rx="10" class="input-box"/>
+  <text x="64" y="180" class="box-title">factor_catalog</text>
+  <text x="64" y="200" class="box-text">13 个因子定义 · definition_version</text>
+
+  <rect x="48" y="230" width="254" height="62" rx="10" class="input-box"/>
+  <text x="64" y="255" class="box-title">factor_data_runs</text>
+  <text x="64" y="275" class="box-text">catalog_version · construction_version</text>
+
+  <rect x="48" y="305" width="254" height="62" rx="10" class="input-box"/>
+  <text x="64" y="330" class="box-title">factor_return_series</text>
+  <text x="64" y="350" class="box-text">收益序列 · available_at · 修订证据</text>
+
+  <rect x="48" y="380" width="254" height="86" rx="10" class="input-box"/>
+  <text x="64" y="405" class="box-title">factor_quality_runs / checks</text>
+  <text x="64" y="426" class="box-text">5 因子 · 真实 24 检查码</text>
+  <text x="64" y="445" class="box-text">原始 PASS / WARNING / FAIL / NA</text>
+
+  <rect x="48" y="480" width="254" height="72" rx="10" class="input-box"/>
+  <text x="64" y="505" class="box-title">factor_quality_anomaly_reviews</text>
+  <text x="64" y="526" class="box-text">追加式核验 · stable fingerprint · reviewed_at</text>
+
+  <rect x="48" y="566" width="254" height="72" rx="10" class="input-box"/>
+  <text x="64" y="591" class="box-title">rating rules v2.1.5 JSON</text>
+  <text x="64" y="612" class="box-text">QF · W · QF007–QF011 · evidence policy</text>
+
+  <text x="50" y="684" class="small">禁止作为评级输入:</text>
+  <text x="50" y="703" class="small">factor_catalog.quality_status</text>
+
+  <!-- Engine -->
+  <rect x="360" y="105" width="570" height="610" rx="14" fill="#F2F8F4" stroke="#A7C4B4"/>
+  <text x="384" y="137" class="section">评级引擎（五层边界内的第 4 层）</text>
+
+  <rect x="384" y="155" width="522" height="82" rx="10" class="engine-box"/>
+  <text x="402" y="181" class="box-title">1. 检查标准化</text>
+  <text x="402" y="202" class="box-text">保留原始状态 · severity / evidence_status / reason / observed / expected</text>
+  <text x="402" y="221" class="box-text">实际检查码动态校验；不假定每因子固定数量</text>
+
+  <rect x="384" y="255" width="522" height="108" rx="10" class="engine-box"/>
+  <text x="402" y="281" class="box-title">2. 规则评估（按检查码 + 原始状态 + 证据条件）</text>
+  <text x="402" y="302" class="box-text">QF001–QF011 硬性否决 · W-* 普通警告 · 合法 NA · PASS</text>
+  <text x="402" y="321" class="box-text">QF011 只在覆盖率证据完整时生效；否则 QF007</text>
+  <text x="402" y="340" class="box-text">FRESH / VAL / CON / COV 条件只从配置读取</text>
+
+  <rect x="384" y="381" width="522" height="102" rx="10" class="engine-box"/>
+  <text x="402" y="407" class="box-title">3. 异常核验解析（历史 as-of）</text>
+  <text x="402" y="428" class="box-text">reviewed_at ≤ as-of cutoff → latest eligible fingerprint review</text>
+  <text x="402" y="447" class="box-text">PENDING / UNRESOLVED / UNKNOWN_CAUSE → WARNING</text>
+  <text x="402" y="466" class="box-text">CONFIRMED_DATA_ERROR → QF004 · QF005 structured evidence</text>
+
+  <rect x="384" y="501" width="522" height="92" rx="10" class="engine-box"/>
+  <text x="402" y="527" class="box-title">4. 输入摘要与 QF010</text>
+  <text x="402" y="548" class="box-text">canonical SHA-256 · versions · eligible review evidence</text>
+  <text x="402" y="567" class="box-text">rule version / report / check count / digest 一致性</text>
+
+  <rect x="384" y="611" width="522" height="84" rx="10" class="engine-box"/>
+  <text x="402" y="637" class="box-title">5. 状态聚合</text>
+  <text x="402" y="658" class="box-text">FAIL > UNASSESSED > WARNING > PASS</text>
+  <text x="402" y="677" class="box-text">硬性失败优先；证据缺口降级；普通警告保留</text>
+
+  <!-- Results and API -->
+  <rect x="975" y="105" width="395" height="610" rx="14" fill="#FFF9F0" stroke="#E3C48A"/>
+  <text x="997" y="137" class="section">评级结果与读取端</text>
+
+  <rect x="995" y="155" width="355" height="150" rx="10" class="result-box"/>
+  <text x="1013" y="181" class="box-title">C3-2 追加式 Schema 18</text>
+  <text x="1013" y="202" class="mono">factor_quality_rating_runs</text>
+  <text x="1013" y="221" class="mono">factor_quality_rating_results</text>
+  <text x="1013" y="244" class="box-text">rating_run_id · factor_id · quality_run_id</text>
+  <text x="1013" y="263" class="box-text">rating · counts · failures · gaps · warnings</text>
+  <text x="1013" y="282" class="box-text">input_digest · data_digest · strict evidence fields</text>
+
+  <rect x="995" y="330" width="355" height="130" rx="10" class="api-box"/>
+  <text x="1013" y="356" class="box-title">C3-2 只读 API</text>
+  <text x="1013" y="378" class="mono">GET /api/v5/factors/quality-ratings</text>
+  <text x="1013" y="397" class="mono">GET /api/v5/factors/{factor_id}/quality-rating</text>
+  <text x="1013" y="416" class="mono">GET /api/v5/factors/quality-ratings/runs</text>
+  <text x="1013" y="435" class="mono">GET /api/v5/factors/quality-ratings/runs/{run_id}</text>
+  <text x="1013" y="452" class="mono">GET /.../quality-rating/explain</text>
+
+  <rect x="995" y="485" width="355" height="110" rx="10" class="api-box"/>
+  <text x="1013" y="511" class="box-title">C3-3 前端</text>
+  <text x="1013" y="533" class="box-text">当前评级 · 证据 · 原因 · 历史 · 严格历史标记</text>
+  <text x="1013" y="552" class="box-text">展示原始检查、人工核验证据与规则解释</text>
+  <text x="1013" y="571" class="box-text">不展示或推断 C5 研究准入</text>
+
+  <rect x="995" y="620" width="355" height="75" rx="10" fill="#F7FAFC" stroke="#CBD2D9" stroke-dasharray="5 4"/>
+  <text x="1013" y="646" class="box-title">C5 研究准入（独立后续阶段）</text>
+  <text x="1013" y="668" class="box-text">C3 只保留严格历史证据，不决定 FORMAL / EXPLORATORY</text>
+
+  <!-- Arrows -->
+  <path d="M302 212 C330 212 330 190 382 190" class="flow"/>
+  <path d="M302 265 C330 265 330 300 382 300" class="flow"/>
+  <path d="M302 520 C330 520 330 430 382 430" class="flow"/>
+  <path d="M302 600 C330 600 330 300 382 300" class="flow"/>
+  <path d="M906 195 C940 195 940 210 993 210" class="flow"/>
+  <path d="M1169 305 L1169 328" class="flow"/>
+  <path d="M1169 460 L1169 483" class="flow"/>
+
+  <!-- Boundary -->
+  <rect x="30" y="742" width="1340" height="104" rx="12" class="boundary"/>
+  <text x="50" y="769" class="section">不可突破的 C3 边界</text>
+  <text x="50" y="795" class="box-text">不修改 factor_catalog.quality_status · 不写 C4 快照 · 不修改 factor_return_series / factor_sequence / 质量检查 / 人工核验</text>
+  <text x="50" y="818" class="box-text">不把总评简化成一个加权分数 · WARNING 不自动升级为 PASS · FAIL 不能被 UNASSESSED 掩盖 · C3-0 不迁移生产库、不重启生产、不执行因子回归</text>
+  <text x="50" y="838" class="small">Flow: inputs (read-only) → standardization → rules → anomaly resolution → digest/consistency → aggregation → append-only results/API/UI</text>
+</svg>
