@@ -93,11 +93,12 @@ from .strategy_profile import (
     run_strategy_profiles,
 )
 from .factor_catalog import list_factor_catalog
+from .factor_sources import list_factor_sources
 
 
 ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "static"
-APP_VERSION = "2.1.0-dev.2"
+APP_VERSION = "2.1.0-dev.3"
 
 
 def rows_json(rows: list[sqlite3.Row]) -> list[dict]:
@@ -662,10 +663,38 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 self.send_json(
                     list_factor_catalog(
-                        status=(query.get("status") or [""])[0],
+                        factor_type=(query.get("factor_type") or [""])[0],
+                        definition_status=(
+                            query.get("definition_status") or [""]
+                        )[0],
+                        series_status=(
+                            query.get("series_status") or [""]
+                        )[0],
+                        quality_status=(
+                            query.get("quality_status") or [""]
+                        )[0],
                         factor_group=(
                             query.get("factor_group") or [""]
                         )[0],
+                    )
+                )
+            except ValueError as exc:
+                self.send_json(
+                    {
+                        "api_version": "v5",
+                        "error": str(exc),
+                        "code": "INVALID_INPUT",
+                    },
+                    400,
+                )
+            return
+        if parsed.path == "/api/v5/factors/sources":
+            query = parse_qs(parsed.query)
+            try:
+                self.send_json(
+                    list_factor_sources(
+                        status=(query.get("status") or [""])[0],
+                        source_kind=(query.get("kind") or [""])[0],
                     )
                 )
             except ValueError as exc:

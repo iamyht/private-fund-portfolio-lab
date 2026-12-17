@@ -9,7 +9,10 @@ from portfolio_system.factor_catalog import list_factor_catalog
 from portfolio_system.factor_definitions import (
     FACTOR_CATALOG_VERSION,
     FACTOR_DEFINITIONS,
-    FACTOR_STATUSES,
+)
+from portfolio_system.factor_sources import (
+    FACTOR_SOURCES,
+    list_factor_sources,
 )
 from portfolio_system.integrate import preserve_extension_tables
 from portfolio_system.migrations import CURRENT_SCHEMA_VERSION, ensure_schema
@@ -32,7 +35,7 @@ class FactorCatalogTests(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def test_schema_v14_factor_catalog_seed(self):
+    def test_schema_v15_factor_status_dimensions(self):
         conn = sqlite3.connect(self.db)
         schema = conn.execute(
             "SELECT MAX(version) FROM schema_version"
@@ -43,77 +46,162 @@ class FactorCatalogTests(unittest.TestCase):
         series_count = conn.execute(
             "SELECT COUNT(*) FROM factor_return_series"
         ).fetchone()[0]
-        statuses = {
+        legacy = {
             row[0]: row[1]
             for row in conn.execute(
-                """
-                SELECT availability_status, COUNT(*)
-                FROM factor_catalog GROUP BY availability_status
-                """
+                "SELECT availability_status, COUNT(*) FROM factor_catalog "
+                "GROUP BY availability_status"
             )
         }
+        dimensions = {}
+        for column in (
+            "factor_type",
+            "definition_status",
+            "series_status",
+            "quality_status",
+        ):
+            dimensions[column] = {
+                row[0]: row[1]
+                for row in conn.execute(
+                    f"SELECT {column}, COUNT(*) FROM factor_catalog "
+                    f"GROUP BY {column}"
+                )
+            }
+        market = conn.execute(
+            """
+            SELECT factor_type,definition_status,series_status,quality_status
+            FROM factor_catalog WHERE factor_code='MARKET'
+            """
+        ).fetchone()
         source_json = conn.execute(
             "SELECT source_series_json, evidence_json "
             "FROM factor_catalog WHERE factor_code='MARKET'"
         ).fetchone()
+        sources = conn.execute(
+            "SELECT COUNT(*) FROM factor_data_sources"
+        ).fetchone()[0]
         conn.close()
 
         self.assertEqual(schema, CURRENT_SCHEMA_VERSION)
-        self.assertEqual(CURRENT_SCHEMA_VERSION, 14)
+        self.assertEqual(CURRENT_SCHEMA_VERSION, 15)
         self.assertEqual(len(FACTOR_DEFINITIONS), 13)
         self.assertEqual(count, 13)
         self.assertEqual(series_count, 0)
         self.assertEqual(
-            set(statuses),
-            set(FACTOR_STATUSES),
+            legacy,
+            {
+                "AVAILABLE": 2,
+                "PROXY_ONLY": 3,
+                "CANDIDATE": 2,
+                "NOT_AVAILABLE": 6,
+            },
         )
-        self.assertEqual(statuses["AVAILABLE"], 2)
-        self.assertEqual(statuses["PROXY_ONLY"], 3)
-        self.assertEqual(statuses["CANDIDATE"], 2)
-        self.assertEqual(statuses["NOT_AVAILABLE"], 6)
+        self.assertEqual(
+            dimensions["factor_type"],
+            {"STANDARD": 8, "PROXY": 4, "DERIVED": 1},
+        )
+        self.assertEqual(
+            dimensions["definition_status"],
+            {"CONFIRMED": 5, "CANDIDATE": 2, "NOT_DEFINED": 6},
+        )
+        self.assertEqual(
+            dimensions["series_status"],
+            {"NOT_GENERATED": 5, "NOT_AVAILABLE": 8},
+        )
+        self.assertEqual(dimensions["quality_status"], {"UNASSESSED": 13})
+        self.assertEqual(
+            tuple(market),
+            ("STANDARD", "CONFIRMED", "NOT_GENERATED", "UNASSESSED"),
+        )
         self.assertIsInstance(json.loads(source_json[0]), list)
         self.assertIsInstance(json.loads(source_json[1]), dict)
+        self.assertEqual(sources, len(FACTOR_SOURCES))
 
-    def test_filters_and_proxy_guardrails(self):
+    def test_filters_do_not_use_legacy_status_as_primary(self):
         all_rows = list_factor_catalog(db=self.db)
         self.assertEqual(
             all_rows["catalog_version"], FACTOR_CATALOG_VERSION
         )
         self.assertEqual(all_rows["total"], 13)
+        self.assertEqual(
+            all_rows["counts_by_factor_type"]["PROXY"], 4
+        )
         self.assertIn("RISK_FREE_RETURN", {
             item["requirement_code"]
             for item in all_rows["data_requirements"]
         })
-        self.assertTrue(
-            any("CANDIDATE" in note for note in all_rows["notes"])
+        self.assertIn(
+            "factor_type", all_rows["status_semantics"]
         )
+        market = next(
+            row for row in all_rows["rows"]
+            if row["factor_code"] == "MARKET"
+        )
+        self.assertEqual(market["series_status"], "NOT_GENERATED")
+        self.assertEqual(market["definition_status"], "CONFIRMED")
+        self.assertIn("legacy_availability_status", market)
+        self.assertNotIn("availability_status", market)
 
-        available = list_factor_catalog(status="available", db=self.db)
-        self.assertEqual(
-            {row["factor_code"] for row in available["rows"]},
-            {"MARKET", "BOND"},
-        )
-        proxies = list_factor_catalog(status="PROXY_ONLY", db=self.db)
+        proxies = list_factor_catalog(factor_type="PROXY", db=self.db)
         self.assertEqual(
             {row["factor_code"] for row in proxies["rows"]},
-            {"SIZE", "MICROCAP", "LOW_VOL"},
+            {"SIZE", "MICROCAP", "LOW_VOL", "VALUE"},
+        )
+        confirmed = list_factor_catalog(
+            definition_status="CONFIRMED", db=self.db
+        )
+        self.assertEqual(
+            {row["factor_code"] for row in confirmed["rows"]},
+            {"MARKET", "BOND", "SIZE", "MICROCAP", "LOW_VOL"},
+        )
+        not_generated = list_factor_catalog(
+            series_status="NOT_GENERATED", db=self.db
+        )
+        self.assertEqual(
+            {row["factor_code"] for row in not_generated["rows"]},
+            {"MARKET", "BOND", "SIZE", "MICROCAP", "LOW_VOL"},
+        )
+        unassessed = list_factor_catalog(
+            quality_status="UNASSESSED", db=self.db
+        )
+        self.assertEqual(unassessed["total"], 13)
+        with self.assertRaises(ValueError):
+            list_factor_catalog(factor_type="BOGUS", db=self.db)
+        with self.assertRaises(ValueError):
+            list_factor_catalog(definition_status="BOGUS", db=self.db)
+        with self.assertRaises(ValueError):
+            list_factor_catalog(series_status="BOGUS", db=self.db)
+        with self.assertRaises(ValueError):
+            list_factor_catalog(quality_status="BOGUS", db=self.db)
+
+    def test_source_registry_governance(self):
+        payload = list_factor_sources(db=self.db)
+        self.assertEqual(payload["total"], len(FACTOR_SOURCES))
+        by_id = {row["source_id"]: row for row in payload["rows"]}
+        self.assertEqual(
+            by_id["portfolio_system.market_series"]["status"],
+            "GOVERNED",
         )
         self.assertTrue(
-            all(not row["walk_forward_eligible"] for row in proxies["rows"])
+            by_id["portfolio_system.market_series"]["allowed_for_formal"]
         )
-        candidates = list_factor_catalog(status="CANDIDATE", db=self.db)
         self.assertEqual(
-            {row["factor_code"] for row in candidates["rows"]},
-            {"VALUE", "INDUSTRY"},
+            by_id["qeei_cache"]["status"], "REFERENCE_ONLY"
         )
-        style_rows = list_factor_catalog(
-            factor_group="STYLE", db=self.db
+        self.assertFalse(by_id["qeei_cache"]["allowed_for_formal"])
+        self.assertEqual(
+            by_id["cfets_dr007_weighted_history"]["status"],
+            "NOT_AVAILABLE",
         )
-        self.assertTrue(all(row["factor_group"] == "STYLE" for row in style_rows["rows"]))
+        only_governed = list_factor_sources(
+            status="GOVERNED", db=self.db
+        )
+        self.assertEqual(
+            [row["source_id"] for row in only_governed["rows"]],
+            ["portfolio_system.market_series"],
+        )
         with self.assertRaises(ValueError):
-            list_factor_catalog(status="BOGUS", db=self.db)
-        with self.assertRaises(ValueError):
-            list_factor_catalog(factor_group="BOGUS", db=self.db)
+            list_factor_sources(status="BOGUS", db=self.db)
 
     def test_factor_return_series_contract(self):
         conn = sqlite3.connect(self.db)
@@ -167,11 +255,19 @@ class FactorCatalogTests(unittest.TestCase):
             copied = preserve_extension_tables(dst, self.db)
             self.assertIn("factor_catalog", copied)
             self.assertIn("factor_return_series", copied)
+            self.assertIn("factor_data_sources", copied)
+            self.assertIn("factor_data_runs", copied)
             self.assertEqual(
                 dst.execute(
                     "SELECT COUNT(*) FROM factor_catalog"
                 ).fetchone()[0],
                 13,
+            )
+            self.assertEqual(
+                dst.execute(
+                    "SELECT COUNT(*) FROM factor_data_sources"
+                ).fetchone()[0],
+                len(FACTOR_SOURCES),
             )
             self.assertIsNotNone(
                 dst.execute(

@@ -15,6 +15,7 @@ import pandas as pd
 from portfolio_system import analytics
 from portfolio_system import server
 from portfolio_system.factor_catalog import list_factor_catalog
+from portfolio_system.factor_sources import list_factor_sources
 from portfolio_system.integrate import preserve_extension_tables
 from portfolio_system.market_data_engine import (
     market_weekly_frame,
@@ -810,9 +811,23 @@ class StrategyApiTests(unittest.TestCase):
             patch.object(
                 server,
                 "list_factor_catalog",
-                lambda status=None, factor_group=None: list_factor_catalog(
-                    status=status,
+                lambda factor_type=None, definition_status=None, series_status=None, quality_status=None, factor_group=None: list_factor_catalog(
+                    factor_type=factor_type,
+                    definition_status=definition_status,
+                    series_status=series_status,
+                    quality_status=quality_status,
                     factor_group=factor_group,
+                    db=self.db,
+                ),
+            )
+        )
+        self.stack.enter_context(
+            patch.object(
+                server,
+                "list_factor_sources",
+                lambda status=None, source_kind=None: list_factor_sources(
+                    status=status,
+                    source_kind=source_kind,
                     db=self.db,
                 ),
             )
@@ -928,26 +943,38 @@ class StrategyApiTests(unittest.TestCase):
 
     def test_v5_factor_catalog_route(self):
         status, catalog = self._request(
-            "GET", "/api/v5/factors/catalog?status=AVAILABLE"
+            "GET",
+            "/api/v5/factors/catalog?definition_status=CONFIRMED",
         )
         self.assertEqual(status, 200)
-        self.assertEqual(catalog["total"], 2)
+        self.assertEqual(catalog["total"], 5)
         self.assertEqual(
             {row["factor_code"] for row in catalog["rows"]},
-            {"MARKET", "BOND"},
+            {"MARKET", "BOND", "SIZE", "MICROCAP", "LOW_VOL"},
         )
         self.assertEqual(catalog["api_version"], "v5")
         self.assertTrue(catalog["data_requirements"])
+        self.assertIn("series_status", catalog["status_semantics"])
 
         try:
             self._request(
-                "GET", "/api/v5/factors/catalog?status=BOGUS"
+                "GET", "/api/v5/factors/catalog?factor_type=BOGUS"
             )
         except urllib.error.HTTPError as exc:
             self.assertEqual(exc.code, 400)
             exc.close()
         else:
             self.fail("无效因子状态应返回 HTTP 400")
+
+        status, sources = self._request(
+            "GET", "/api/v5/factors/sources?status=GOVERNED"
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(sources["total"], 1)
+        self.assertEqual(
+            sources["rows"][0]["source_id"],
+            "portfolio_system.market_series",
+        )
 
 
 if __name__ == "__main__":

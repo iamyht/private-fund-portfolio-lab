@@ -1,15 +1,13 @@
-"""Phase 2A factor catalog definitions and data-source audit status.
+"""Factor catalog definitions, availability attributes and source audit.
 
-The catalog is intentionally conservative: a factor is ``AVAILABLE`` only
-when its return basis and historical availability are supported by an already
-governed local series.  Proxy indices are ``PROXY_ONLY``; local data that
-needs source validation or import is ``CANDIDATE``; missing data returns
-``NOT_AVAILABLE``.
+The catalog is intentionally conservative: definition availability, factor
+series existence and data quality are separate attributes.  Phase 2A's
+``availability_status`` is retained as a legacy column only.
 """
 
 from __future__ import annotations
 
-FACTOR_CATALOG_VERSION = "v2.1-factor-catalog-1.0"
+FACTOR_CATALOG_VERSION = "v2.1-factor-catalog-1.1"
 FACTOR_AUDIT_DATE = "2026-12-17"
 
 FACTOR_STATUSES = (
@@ -33,10 +31,127 @@ FACTOR_GROUP_LABELS = {
 }
 FACTOR_CONFIDENCE_LEVELS = ("HIGH", "MEDIUM", "LOW", "INSUFFICIENT")
 
+FACTOR_TYPES = ("STANDARD", "PROXY", "DERIVED")
+FACTOR_TYPE_LABELS = {
+    "STANDARD": "标准因子",
+    "PROXY": "代理因子",
+    "DERIVED": "派生/策略代理",
+}
+DEFINITION_STATUSES = ("CONFIRMED", "CANDIDATE", "NOT_DEFINED")
+DEFINITION_STATUS_LABELS = {
+    "CONFIRMED": "定义已确认",
+    "CANDIDATE": "定义候选",
+    "NOT_DEFINED": "定义未确定",
+}
+SERIES_STATUSES = (
+    "NOT_GENERATED",
+    "GENERATED",
+    "VERIFIED",
+    "NOT_AVAILABLE",
+)
+SERIES_STATUS_LABELS = {
+    "NOT_GENERATED": "尚未生成",
+    "GENERATED": "已生成，待验证",
+    "VERIFIED": "已生成并验证",
+    "NOT_AVAILABLE": "数据不可用",
+}
+QUALITY_STATUSES = ("UNASSESSED", "PASS", "WARNING", "FAIL")
+QUALITY_STATUS_LABELS = {
+    "UNASSESSED": "未评估",
+    "PASS": "通过",
+    "WARNING": "有警告",
+    "FAIL": "不通过",
+}
+
+# Definition availability, series existence and quality are deliberately
+# independent; `availability_status` from Phase 2A is a legacy field.
+FACTOR_STATUS_ATTRIBUTES = {
+    "MARKET": {
+        "factor_type": "STANDARD",
+        "definition_status": "CONFIRMED",
+        "series_status": "NOT_GENERATED",
+        "quality_status": "UNASSESSED",
+    },
+    "BOND": {
+        "factor_type": "STANDARD",
+        "definition_status": "CONFIRMED",
+        "series_status": "NOT_GENERATED",
+        "quality_status": "UNASSESSED",
+    },
+    "SIZE": {
+        "factor_type": "PROXY",
+        "definition_status": "CONFIRMED",
+        "series_status": "NOT_GENERATED",
+        "quality_status": "UNASSESSED",
+    },
+    "MICROCAP": {
+        "factor_type": "PROXY",
+        "definition_status": "CONFIRMED",
+        "series_status": "NOT_GENERATED",
+        "quality_status": "UNASSESSED",
+    },
+    "LOW_VOL": {
+        "factor_type": "PROXY",
+        "definition_status": "CONFIRMED",
+        "series_status": "NOT_GENERATED",
+        "quality_status": "UNASSESSED",
+    },
+    "VALUE": {
+        "factor_type": "PROXY",
+        "definition_status": "CANDIDATE",
+        "series_status": "NOT_AVAILABLE",
+        "quality_status": "UNASSESSED",
+    },
+    "INDUSTRY": {
+        "factor_type": "STANDARD",
+        "definition_status": "CANDIDATE",
+        "series_status": "NOT_AVAILABLE",
+        "quality_status": "UNASSESSED",
+    },
+    "MOMENTUM": {
+        "factor_type": "STANDARD",
+        "definition_status": "NOT_DEFINED",
+        "series_status": "NOT_AVAILABLE",
+        "quality_status": "UNASSESSED",
+    },
+    "REVERSAL": {
+        "factor_type": "STANDARD",
+        "definition_status": "NOT_DEFINED",
+        "series_status": "NOT_AVAILABLE",
+        "quality_status": "UNASSESSED",
+    },
+    "QUALITY": {
+        "factor_type": "STANDARD",
+        "definition_status": "NOT_DEFINED",
+        "series_status": "NOT_AVAILABLE",
+        "quality_status": "UNASSESSED",
+    },
+    "LIQUIDITY": {
+        "factor_type": "STANDARD",
+        "definition_status": "NOT_DEFINED",
+        "series_status": "NOT_AVAILABLE",
+        "quality_status": "UNASSESSED",
+    },
+    "COMMODITY": {
+        "factor_type": "STANDARD",
+        "definition_status": "NOT_DEFINED",
+        "series_status": "NOT_AVAILABLE",
+        "quality_status": "UNASSESSED",
+    },
+    "TREND": {
+        "factor_type": "DERIVED",
+        "definition_status": "NOT_DEFINED",
+        "series_status": "NOT_AVAILABLE",
+        "quality_status": "UNASSESSED",
+    },
+}
+
 FACTOR_CATALOG_NOTES = (
-    "Phase 2A 只冻结因子定义、来源、可用时间和数据合同；尚未构建 factor_return_series 收益数据。",
+    "因子收益序列是否存在以 factor_return_series 实际记录和 series_status 为准；Phase 2B-1/2 只构建已治理的核心序列。",
+    "Phase 2B 使用 factor_type、definition_status、series_status、quality_status 四层语义；legacy availability_status 仅为 Phase 2A 遗留字段，不得单独引用。",
+    "定义可用不等于收益序列可用；只有 series_status=VERIFIED 的序列才可进入相应阶段研究。",
     "MARKET 与 BOND 的因子收益暂未扣除无风险利率；本地尚无已确认的可靠无风险收益序列。",
-    "PROXY_ONLY 和 CANDIDATE 不得作为正式因子直接进入归因；形式化归因前必须确认构造口径和数据来源。",
+    "factor_type=PROXY 和 definition_status=CANDIDATE 不得作为正式因子直接进入归因；形式化归因前必须确认构造口径和数据来源。",
     "缺失数据因子返回 NOT_AVAILABLE，不得用相似指数冒名替代。",
     "任何因子收益序列的 available_at 必须取全部输入序列可取得时间的最大值；缺失来源信息的观测不得写入。",
 )
@@ -46,7 +161,7 @@ FACTOR_DATA_REQUIREMENTS = (
         "requirement_code": "RISK_FREE_RETURN",
         "name": "无风险收益序列",
         "status": "NOT_AVAILABLE",
-        "local_evidence": "宏观看板有 2005-01-04 至 2026-12-11 的中国 10 年期国债收益率日序列；DR007 仅有近期快照/近端数据。",
+        "local_evidence": "宏观看板有 2005-01-04 至 2026-12-11 的中国 10 年期国债收益率日序列；中国货币网公开 DR 历史图约 3 个月；本地 FDR007 定盘利率历史不等于 DR007 加权利率；没有可审计的完整 DR001/DR007 本地序列。",
         "impact": "Phase 2B 若使用超额收益模型，必须先确定无风险收益口径；否则只能采用已记录的原始收益模型。",
     },
     {

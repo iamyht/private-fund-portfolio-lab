@@ -9,10 +9,12 @@ from datetime import datetime, timezone
 from .factor_definitions import (
     FACTOR_CATALOG_VERSION,
     FACTOR_DEFINITIONS,
+    FACTOR_STATUS_ATTRIBUTES,
 )
+from .factor_sources import FACTOR_SOURCES
 from .strategy_taxonomy import STRATEGY_TYPES, TAXONOMY_VERSION
 
-CURRENT_SCHEMA_VERSION = 14
+CURRENT_SCHEMA_VERSION = 15
 
 
 EXTRA_PRODUCT_METRIC_COLUMNS = {
@@ -845,6 +847,48 @@ def ensure_schema(conn: sqlite3.Connection) -> int:
           ON factor_return_series(factor_code, available_at);
         CREATE INDEX IF NOT EXISTS idx_factor_return_series_date
           ON factor_return_series(observation_date);
+        CREATE TABLE IF NOT EXISTS factor_data_sources(
+          source_id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          source_kind TEXT NOT NULL,
+          location TEXT,
+          status TEXT NOT NULL,
+          allowed_for_formal INTEGER NOT NULL DEFAULT 0,
+          return_basis TEXT,
+          publish_date_rule TEXT,
+          availability_rule TEXT,
+          license_notes TEXT,
+          quality_notes TEXT,
+          evidence_json TEXT,
+          registered_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_factor_data_sources_status
+          ON factor_data_sources(status, allowed_for_formal);
+        CREATE TABLE IF NOT EXISTS factor_data_runs(
+          run_id INTEGER PRIMARY KEY AUTOINCREMENT,
+          run_type TEXT NOT NULL,
+          source_id TEXT,
+          factor_codes_json TEXT,
+          requested_as_of TEXT,
+          status TEXT NOT NULL,
+          series_count INTEGER,
+          rows_written INTEGER,
+          start_date TEXT,
+          end_date TEXT,
+          catalog_version TEXT,
+          construction_version TEXT,
+          input_hash TEXT,
+          config_hash TEXT,
+          summary_json TEXT,
+          warnings_json TEXT,
+          message TEXT,
+          started_at TEXT NOT NULL,
+          finished_at TEXT,
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_factor_data_runs_created
+          ON factor_data_runs(created_at DESC);
         """
     )
     taxonomy_now = _now()
@@ -921,6 +965,40 @@ def ensure_schema(conn: sqlite3.Connection) -> int:
         ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         """,
         factor_rows,
+    )
+    source_now = _now()
+    source_rows = [
+        (
+            str(item["source_id"]),
+            str(item["name"]),
+            str(item["source_kind"]),
+            item.get("location"),
+            str(item["status"]),
+            int(item.get("allowed_for_formal", 0)),
+            item.get("return_basis"),
+            item.get("publish_date_rule"),
+            item.get("availability_rule"),
+            item.get("license_notes"),
+            item.get("quality_notes"),
+            json.dumps(
+                item.get("evidence") or {},
+                ensure_ascii=False,
+                sort_keys=True,
+            ),
+            source_now,
+            source_now,
+        )
+        for item in FACTOR_SOURCES
+    ]
+    conn.executemany(
+        """
+        INSERT OR IGNORE INTO factor_data_sources(
+          source_id,name,source_kind,location,status,allowed_for_formal,
+          return_basis,publish_date_rule,availability_rule,license_notes,
+          quality_notes,evidence_json,registered_at,updated_at
+        ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        """,
+        source_rows,
     )
     already = conn.execute(
         "SELECT 1 FROM schema_version WHERE version=2"
@@ -1096,6 +1174,54 @@ def ensure_schema(conn: sqlite3.Connection) -> int:
             "INSERT INTO migration_log(version,status,details,logged_at) VALUES(14,'success',?,?)",
             (
                 "Added factor catalog, factor return data contract and factor definitions",
+                _now(),
+            ),
+        )
+    factor_columns = _columns(conn, "factor_catalog")
+    for column in (
+        "factor_type",
+        "definition_status",
+        "series_status",
+        "quality_status",
+    ):
+        if column not in factor_columns:
+            conn.execute(
+                f"ALTER TABLE factor_catalog ADD COLUMN {column} TEXT"
+            )
+    already = conn.execute(
+        "SELECT 1 FROM schema_version WHERE version=15"
+    ).fetchone()
+    if not already:
+        status_now = _now()
+        for factor_code, attrs in FACTOR_STATUS_ATTRIBUTES.items():
+            conn.execute(
+                """
+                UPDATE factor_catalog
+                SET factor_type=?, definition_status=?, series_status=?,
+                    quality_status=?, catalog_version=?, updated_at=?
+                WHERE factor_code=?
+                """,
+                (
+                    attrs["factor_type"],
+                    attrs["definition_status"],
+                    attrs["series_status"],
+                    attrs["quality_status"],
+                    FACTOR_CATALOG_VERSION,
+                    status_now,
+                    factor_code,
+                ),
+            )
+        conn.execute(
+            "INSERT INTO schema_version VALUES(15,?,?)",
+            (
+                _now(),
+                "V2.1 Phase 2B factor source governance and status semantics",
+            ),
+        )
+        conn.execute(
+            "INSERT INTO migration_log(version,status,details,logged_at) VALUES(15,'success',?,?)",
+            (
+                "Added factor source registry, data runs, and definition/series/quality status columns",
                 _now(),
             ),
         )

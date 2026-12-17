@@ -75,6 +75,8 @@ PRESERVED_EXTENSION_TABLES = (
     "strategy_profile_snapshot",
     "factor_catalog",
     "factor_return_series",
+    "factor_data_sources",
+    "factor_data_runs",
 )
 
 SOURCE_DBS = {
