@@ -8,13 +8,16 @@
 - **C3-1 强制新增：** T358–T365 历史人工核验 as-of 过滤测试，不得推迟到 C5
 - **C3-2-1 已实现：** 持久化服务 13 项、Schema 17→18 迁移 3 项，共 16 项；
   当前 `portfolio_system/tests` 300 项、根目录 `tests` 6 项，合计 306 项
+- **C3-2-2 已验收：** 故障恢复 12 项、不可变性 4 项、一致性 6 项，共 22 项；
+  当前 `portfolio_system/tests` 322 项、根目录 `tests` 6 项，合计 328 项；
+  验收记录见 [`V2.1_PHASE2B3C3_2_2_ACCEPTANCE.md`](../V2.1_PHASE2B3C3_2_2_ACCEPTANCE.md)
 
 ## 1. 测试分层和文件规划
 
 实际可运行的 Python 测试放在 `portfolio_system/tests/`，以便统一由
 `python -m unittest discover -s portfolio_system\tests -t .` 发现。阶段目录保留设计映射。
 
-| 计划文件 | 内容 |
+| 测试文件 | 内容 |
 |---|---|
 | `test_factor_quality_rating_rules.py` | C3-0 已存在（14 项）：24 检查码动态校验、规则字段、状态矩阵、异常语义/as-of 契约、NA/证据策略 |
 | `test_factor_quality_rating_basic.py` | T301–T310、T352–T356、T368 |
@@ -23,9 +26,12 @@
 | `test_factor_quality_rating_state_transitions.py` | T329–T335、T357 |
 | `test_factor_quality_rating_persistence.py` | C3-2-1 已实现（13 项）：写入服务、范围/结果完整性、摘要校验、失败类型、审计、数据库约束、连接 FK 配置 |
 | `test_factor_quality_rating_migration.py` | C3-2-1 已实现（3 项）：Schema 17→18、3,147 条因子收益数据与摘要保持、失败回滚、结构清单/幂等 |
-| `test_factor_quality_rating_immutability.py` | T401–T403（C3-2） |
-| `test_factor_quality_rating_isolation.py` | T353、T354、T405（C3-1/C3-2） |
-| `test_factor_quality_rating_api.py` | T404（C3-2） |
+| `test_factor_quality_rating_fault_recovery.py` | C3-2-2 已实现（12 项）：T406–T412、T415、T418；进程崩溃、锁、COMMIT 三态、G1/G2、审计/重试/DB 不可用 |
+| `test_factor_quality_rating_immutability.py` | C3-2-2 已实现（4 项）：T413、T417；直接追加、REPLACE/UPSERT/递归触发器最终状态、ignore_check_constraints、FK-off |
+| `test_factor_quality_rating_consistency.py` | C3-2-2 已实现（6 项）：T414、T416；只读一致性、状态/结果/范围、目录漂移 |
+| `factor_rating_fault_support.py` | C3-2-2 测试辅助：连接代理、最终状态快照、目录漂移构造 |
+| `test_factor_quality_rating_isolation.py` | 计划用于 C3-2-4 的历史隔离/无外部副作用回归 |
+| `test_factor_quality_rating_api.py` | 计划用于 C3-2-3（T404） |
 | C3-3 前端/API 测试 | T501–T503 |
 
 ## 2. 测试数据与环境原则
@@ -184,8 +190,36 @@
 - v18 DDL 中途失败时表、触发器、版本行和 `user_version` 全部回滚；
 - Schema 18 字段、约束、10 个触发器、6 个索引、外键和重复迁移幂等与冻结结构一致。
 
-T401–T405 的完整不可变、隔离与 API 一致性仍由 C3-2-2/C3-2-4 继续完成；
-C3-2-1 已覆盖其中持久化、失败恢复、数据库约束和旧历史读取部分。
+T401–T405 的端到端与 API 一致性仍由 C3-2-4 继续完成；C3-2-1 覆盖持久化、失败恢复、
+数据库约束和旧历史读取，C3-2-2 进一步覆盖故障恢复、间接路径和只读一致性。
+
+### 7.2 C3-2-2 已实现的故障恢复与完整性测试
+
+`test_factor_quality_rating_fault_recovery.py`（12 项）：
+
+- T406/T407：commit 前/后子进程崩溃；
+- T408：SQLite 写锁竞争与短超时；
+- T409（3 项）：COMMIT 异常但实际已提交、确认未提交、结果无法确认；
+- T410：COMMIT/rollback/close 同时失败（G1），主错误、清理错误和独立审计保留；
+- T411：COMMIT 前响应构造失败（G2），不得形成“成功运行 + 虚假 FAILED”；
+- T412（2 项）：审计 COMMIT 成功后异常核查、审计 COMMIT 结果未知；
+- T415：失败后重试形成新运行，不覆盖旧审计/旧结果；
+- T418：数据库缺失/不可用等边界失败无部分行。
+
+`test_factor_quality_rating_immutability.py`（4 项）：
+
+- T413：直接追加结果后由 input digest/一致性复核检测，且复核不写数据库；
+- T417（3 项）：REPLACE/UPSERT/递归触发器最终状态、`ignore_check_constraints`
+  非法状态识别、`foreign_keys=OFF` 父级删除后历史行保留但被复核发现。
+
+`test_factor_quality_rating_consistency.py`（6 项）：
+
+- T414（4 项）：有效运行、SUCCESS 零结果、FAILED 有结果、质量运行范围不一致；
+- T416（2 项）：当前因子目录新增因子、series_status 变化分别返回
+  `FACTOR_CATALOG_DRIFT`，不误判历史损坏。
+
+C3-2-2 最终 22 项测试全部通过；全量 `portfolio_system/tests` 322 项、根目录 `tests`
+6 项，合计 328 项通过。
 
 ## 8. C3-3 前端与回归
 

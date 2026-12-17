@@ -1,18 +1,20 @@
 # Phase 2B-3C-3 C3 因子质量评级引擎规格
 
-- **状态：** C3-0 规则冻结；C3-1 已验收；C3-2-0 设计已验收；C3-2-1 已验收并独立提交；C3-2-2/3/4 未启动
+- **状态：** C3-0 规则冻结；C3-1 已验收；C3-2-0 设计已验收；C3-2-1 已验收并独立提交；C3-2-2 已验收并独立提交；C3-2-3/4 未启动
 - **评级规则版本：** `2.1.5`
 - **兼容质量规则版本：** `2.1.4`（保持不变，不在 C3 升级）
 - **权威规则文件：**
   [`rating_rules/factor_quality_rating_rules_v2_1_5.json`](rating_rules/factor_quality_rating_rules_v2_1_5.json)
   与运行副本 `portfolio_system/config/factor_quality_rating_rules_v2_1_5.json`
   （两份必须逐字节一致）
-- **代码基线：** C3-0 `c479ffe` / `v2.1-phase2b3c3-0-accepted`；C3-1 标签 `v2.1-phase2b3c3-1-accepted`；C3-2-1 标签 `v2.1-phase2b3c3-2-1-accepted`
-- **代码 Schema：** 18（C3-2-1 已实现）；**生产 Schema：** 15（C3-2 不迁移）
+- **代码基线：** C3-0 `c479ffe` / `v2.1-phase2b3c3-0-accepted`；C3-1 标签 `v2.1-phase2b3c3-1-accepted`；C3-2-1 标签 `v2.1-phase2b3c3-2-1-accepted`；C3-2-2 标签 `v2.1-phase2b3c3-2-2-accepted`
+- **代码 Schema：** 18（C3-2-1 已实现，C3-2-2 未改变）；**生产 Schema：** 15（C3-2 不迁移）
 - **验收记录：** [`V2.1_PHASE2B3C3_0_ACCEPTANCE.md`](../V2.1_PHASE2B3C3_0_ACCEPTANCE.md)、
   [`V2.1_PHASE2B3C3_1_ACCEPTANCE.md`](../V2.1_PHASE2B3C3_1_ACCEPTANCE.md)、
   [`C3_2_0_SCHEMA18_REVIEW.md`](C3_2_0_SCHEMA18_REVIEW.md)（C3-2-0 设计评审与冻结决策）、
-  [`V2.1_PHASE2B3C3_2_1_ACCEPTANCE.md`](../V2.1_PHASE2B3C3_2_1_ACCEPTANCE.md)
+  [`V2.1_PHASE2B3C3_2_1_ACCEPTANCE.md`](../V2.1_PHASE2B3C3_2_1_ACCEPTANCE.md)、
+  [`V2.1_PHASE2B3C3_2_2_ACCEPTANCE.md`](../V2.1_PHASE2B3C3_2_2_ACCEPTANCE.md)
+- **C3-2-2 冻结指引：** [`C3_2_2_DEVELOPMENT_GUIDE.md`](C3_2_2_DEVELOPMENT_GUIDE.md)
 
 C3-0 只交付规则、映射、状态设计、配置校验和修订后的验收资料；不实现评级引擎、
 不新增评级表、不写入等级状态。
@@ -642,8 +644,9 @@ Schema 18：
 
 C3-1 必须覆盖 T301–T368（包括 T358–T365 的历史人工核验 as-of 过滤测试），C3-2
 覆盖 T401–T405，C3-3 覆盖 T501–T503，以及 C3-0 扩展的规则分支、不可变性、隔离性、
-API 和界面测试。C3-2-1 最终新增 16 项持久化/迁移/提交前守护测试（300 项
-portfolio_system + 6 项根目录，合计 306 项通过）。最终 C3 验收要求：
+API 和界面测试。C3-2-1 最终新增 16 项持久化/迁移/提交前守护测试；C3-2-2 又新增 22 项
+故障恢复/不可变完整性/一致性测试（322 项 portfolio_system + 6 项根目录，合计 328 项
+通过）。最终 C3 验收要求：
 
 - 原有 199 项测试全部通过；
 - 新增不少于 35 项，并覆盖所有硬性规则分支；
@@ -736,8 +739,34 @@ portfolio_system + 6 项根目录，合计 306 项通过）。最终 C3 验收�
   FAILED 审计使用主事务回滚后的独立连接和新事务；
 - 全量回归：`portfolio_system/tests` 300 项、根目录 `tests` 6 项，合计 306 项通过；
 - C3-2-1 已独立提交并打标签 `v2.1-phase2b3c3-2-1-accepted`；代码版本与生产数据库
-  版本独立管理。C3-2-2（故障恢复与不可变完整性专项，不重复实现已验收触发器）、
+  版本独立管理。C3-2-1 收尾时 C3-2-2/3/4 未启动；后续 C3-2-2 冻结与实现见第 19 节；
   C3-2-3（只读 API）、C3-2-4（端到端测试、历史追溯、全量回归与验收）未启动；
   C3-3/C4/C5 未启动；
 - 生产库保持 Schema 15，`factor_return_series` 3,147 行，`factor_catalog.quality_status`
   全部 13 个为 `UNASSESSED`，无评级持久化表；未迁移、未重启、未执行生产因子回归。
+
+## 19. C3-2-2 冻结指引与实现结果（已验收）
+
+- C3-2-2 指引于 2026-12-17 原则性通过并按六项裁决最终冻结：
+  [`C3_2_2_DEVELOPMENT_GUIDE.md`](C3_2_2_DEVELOPMENT_GUIDE.md)；
+- 冻结边界：不改变 Schema 18；G1/G2 为必修项；不新增 finalization 表/列；
+  `COMMIT_OUTCOME_UNKNOWN` 是返回层错误类型；当前 `factor_catalog` 作为多因子预期集合，
+  目录差异使用独立 `FACTOR_CATALOG_DRIFT`，不能直接判定历史损坏；无运行级元数据时不
+  强行写 FAILED；不启动 C3-2-3/C3-2-4、C3-3、C4/C5；
+- G1 已实现：主错误、rollback/close 错误、审计错误分层保留；rollback 失败后仍通过新连接、
+  新事务尝试独立 FAILED 审计；审计也失败时返回 `RATING_AUDIT_PERSISTENCE_FAILED`；
+- G2 已实现：完整响应在 COMMIT 前构造；COMMIT 成功后的返回阶段不再写 FAILED 审计；
+  COMMIT 抛异常时先关闭/释放主连接，再用新连接核查运行及完整结果；无法确认时返回
+  `COMMIT_OUTCOME_UNKNOWN`，不写虚假 FAILED、不自动重复运行；审计自身 COMMIT 也按
+  成功/失败/不确定语义处理；
+- 新增只读 `verify_factor_quality_rating_run_consistency`，返回 `integrity_ok`、
+  `catalog_drift`、`quality_run_scope_mismatch`、结果集合、摘要和编号化问题；
+  `FACTOR_CATALOG_DRIFT` 独立报告；
+- 新增 22 项测试：故障恢复 12、不可变 4、一致性 6；覆盖 T406–T418，包括 COMMIT 不确定、
+  rollback+close 同时失败、目录漂移、`ignore_check_constraints`、REPLACE/UPSERT/递归
+  触发器最终状态和审计 COMMIT 不确定；
+- 全量回归：`portfolio_system/tests` 322 项、根目录 `tests` 6 项，合计 328 项通过；
+- 未修改 Schema 18、C3-1 评级规则、生产数据库；生产仍为 Schema 15、3,147 条因子收益、
+  13 个 `UNASSESSED` 质量状态；未迁移、未重启、未执行因子回归；
+- C3-2-2 已验收并独立提交、推送，标签 `v2.1-phase2b3c3-2-2-accepted`；
+  C3-2-3/C3-2-4、C3-3、C4/C5 未启动。
