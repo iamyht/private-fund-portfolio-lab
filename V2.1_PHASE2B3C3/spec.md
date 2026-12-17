@@ -1,15 +1,16 @@
-# Phase 2B-3C-3 C3-0 质量评级规则映射与状态转换规格
+# Phase 2B-3C-3 C3 因子质量评级引擎规格
 
-- **状态：** C3-0 规则已按 2026-12-17 验收意见修订并冻结；未开始 C3-1
+- **状态：** C3-0 规则冻结；C3-1 已按 2026-12-17 验收意见通过；C3-2 尚未开始
 - **评级规则版本：** `2.1.5`
 - **兼容质量规则版本：** `2.1.4`（保持不变，不在 C3 升级）
 - **权威规则文件：**
   [`rating_rules/factor_quality_rating_rules_v2_1_5.json`](rating_rules/factor_quality_rating_rules_v2_1_5.json)
   与运行副本 `portfolio_system/config/factor_quality_rating_rules_v2_1_5.json`
   （两份必须逐字节一致）
-- **代码基线：** Phase 2B-3C-2，`ac499e6` / `v2.1-phase2b3c2-accepted`
-- **代码 Schema：** 17；**生产 Schema：** 15（C3-0 不迁移）
-- **验收记录：** [`V2.1_PHASE2B3C3_0_ACCEPTANCE.md`](../V2.1_PHASE2B3C3_0_ACCEPTANCE.md)
+- **代码基线：** C3-0 `c479ffe` / `v2.1-phase2b3c3-0-accepted`；C3-1 标签 `v2.1-phase2b3c3-1-accepted`
+- **代码 Schema：** 17；**生产 Schema：** 15（C3-1 不迁移）
+- **验收记录：** [`V2.1_PHASE2B3C3_0_ACCEPTANCE.md`](../V2.1_PHASE2B3C3_0_ACCEPTANCE.md)、
+  [`V2.1_PHASE2B3C3_1_ACCEPTANCE.md`](../V2.1_PHASE2B3C3_1_ACCEPTANCE.md)
 
 C3-0 只交付规则、映射、状态设计、配置校验和修订后的验收资料；不实现评级引擎、
 不新增评级表、不写入等级状态。
@@ -662,5 +663,20 @@ API 和界面测试。最终 C3 验收要求：
 - 规则配置校验测试：`portfolio_system/tests/test_factor_quality_rating_rules.py`；
 - 本阶段未新增评级引擎、未迁移数据库、未修改生产状态、未进行因子回归；
 - C3-0 修订完成后按用户授权独立提交，并创建标签
-  `v2.1-phase2b3c3-0-accepted`；C3-1 尚未开始。
-- C3-1 必须先用真实评级引擎验证当前五个因子的推导结果，并覆盖历史人工核验 as-of 测试。
+  `v2.1-phase2b3c3-0-accepted`；C3-1 交付见下一节。
+- C3-1 已用真实评级引擎验证当前五个因子的推导结果，并已覆盖历史人工核验 as-of 测试。
+
+## 17. C3-1 交付与验证边界
+
+- C3-1 已于 2026-12-17 通过原则性验收；交付与核对细节见
+  [`V2.1_PHASE2B3C3_1_ACCEPTANCE.md`](../V2.1_PHASE2B3C3_1_ACCEPTANCE.md)；
+- 新增纯计算引擎 `portfolio_system/factor_quality_rating.py` 和只读历史核验解析模块
+  `portfolio_system/factor_quality_rating_reviews.py`；
+- 新增 77 项 C3-1 测试，覆盖 T301–T368，其中 T358–T365 历史人工核验 as-of 测试全部完成；
+  全量回归 `portfolio_system/tests` 284 项、根目录 `tests` 6 项，合计 290 项通过；
+- 提交前三项核对已完成：`reviewed_at` 按 Asia/Shanghai 完整自然日截止、历史核验关联完整性、
+  `data_digest` / `input_digest` 不包含运行时间、内部检查 ID 和临时数据库路径；
+- C3-1 不包含 Schema 18、评级运行/结果持久化、只读 API 或前端；C3-2 尚未开始；
+- 生产库保持 Schema 15，`factor_return_series` 3,147 行，`factor_catalog.quality_status`
+  全部 13 个为 `UNASSESSED`，无评级/核验持久化表；未迁移、未重启、未执行生产因子回归；
+- C3-1 的独立提交标签：`v2.1-phase2b3c3-1-accepted`。

@@ -538,6 +538,11 @@ def _factor_summary(
                 if asof_check is not None
                 else None
             ),
+            "source_asof_evidence_complete": (
+                asof_check.details.get("source_asof_evidence_complete")
+                if asof_check is not None
+                else None
+            ),
         }
     )
     return summary

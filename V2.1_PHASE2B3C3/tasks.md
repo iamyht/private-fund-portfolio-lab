@@ -30,27 +30,30 @@
 - [x] 记录验收意见；提交 C3-0 独立 commit 并创建 `v2.1-phase2b3c3-0-accepted` 标签
 - [x] 不把腾元整合改动纳入 C3-0 提交
 
-## C3-1 评级引擎（规则冻结后另行开始）
+## C3-1 评级引擎（已验收）
 
-- [ ] 读取并校验运行时评级规则文件，拒绝未知/不兼容版本，实现 fail-closed
-- [ ] C3-1 为 `ASOF002` 增加独立 `source_asof_evidence_complete` 输出并保存 `system_replay_available`；质量规则保持 `2.1.4`
-- [ ] 实现原始检查加载、实际检查码目录校验、标准化、原始/有效状态和证据条件解析
-- [ ] 实现 QF001–QF011、W-*、PASS/NA 规则；实现覆盖率/连续性条件判定
-- [ ] 实现 `resolve_anomaly_review(fingerprint: str, as_of_date: date)`，按 `reviewed_at` 截止时点筛选、排序、关联校验、无效证据 fail-closed
-- [ ] 实现 QF005 8 项结构化核验证据与原始检测结果分离；PENDING/UNRESOLVED/UNKNOWN_CAUSE 计数
-- [ ] 实现质量运行真实整数 ID、因子范围、批量多因子运行、检查规则版本一致性校验
-- [ ] 实现状态聚合、硬失败优先、证据缺口降级、普通警告保留
-- [ ] 实现 data_digest / input_digest，包含因子/构建版本和本次采用的人工核验证据；实现 QF010
-- [ ] 实现：
+2026-12-17 用户原则性验收通过，并确认提交前三项细节核对：
+`reviewed_at` 完整自然日截止、历史核验关联完整性、摘要确定性。
+
+- [x] 读取并校验运行时评级规则文件，拒绝未知/不兼容版本，实现 fail-closed
+- [x] C3-1 为 `ASOF002` 增加独立 `source_asof_evidence_complete` 输出并保存 `system_replay_available`；质量规则保持 `2.1.4`
+- [x] 实现原始检查加载、实际检查码目录校验、标准化、原始/有效状态和证据条件解析
+- [x] 实现 QF001–QF011、W-*、PASS/NA 规则；实现覆盖率/连续性条件判定
+- [x] 实现 `resolve_anomaly_review(fingerprint: str, as_of_date: date)`，按 `reviewed_at` 截止时点筛选、排序、关联校验、无效证据 fail-closed
+- [x] 实现 QF005 8 项结构化核验证据与原始检测结果分离；PENDING/UNRESOLVED/UNKNOWN_CAUSE 计数
+- [x] 实现质量运行真实整数 ID、因子范围、批量多因子运行、检查规则版本一致性校验
+- [x] 实现状态聚合、硬失败优先、证据缺口降级、普通警告保留
+- [x] 实现 data_digest / input_digest，包含因子/构建版本和本次采用的人工核验证据；实现 QF010
+- [x] 实现：
   - `calculate_factor_quality_rating(factor_id, as_of_date, quality_run_id, rating_rule_version="2.1.5")`
   - `calculate_all_factor_quality_ratings(as_of_date, quality_run_id, rating_rule_version="2.1.5")`
-- [ ] batch 覆盖 factor_catalog 全部因子；无序列/检查因子为 UNASSESSED；单因子隔离；计算异常标记 PARTIAL
-- [ ] 实现 T301–T368 的 C3-1 测试，强制包含 T358–T365 历史人工核验 as-of 测试
-- [ ] 实现 T368 当前五个因子规则推导复现；只使用独立/临时环境，不修改生产
-- [ ] 确认评级不读取 `factor_catalog.quality_status`，不修改因子序列/检查/核验/快照/状态
-- [ ] 复核规则配置与代码行为一致；全量回归并提交 C3-1
+- [x] batch 覆盖 factor_catalog 全部因子；无序列/检查因子为 UNASSESSED；单因子隔离；计算异常标记 PARTIAL
+- [x] 实现 T301–T368 的 C3-1 测试，强制包含 T358–T365 历史人工核验 as-of 测试
+- [x] 实现 T368 当前五个因子规则推导复现；只使用独立/临时环境，不修改生产
+- [x] 确认评级不读取 `factor_catalog.quality_status`，不修改因子序列/检查/核验/快照/状态
+- [x] 复核规则配置与代码行为一致；全量回归并提交 C3-1
 
-## C3-2 持久化与 API（C3-1 验收后开始）
+## C3-2 持久化与 API（C3-1 已验收，尚未开始）
 
 - [ ] 提出并实现 Schema 18：`factor_quality_rating_runs`、`factor_quality_rating_results`（字段见 spec 第 12 节）
 - [ ] 结果表保存本次采用的 `review_evidence_json`；人工核验和原始检测证据分表保留

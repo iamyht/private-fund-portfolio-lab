@@ -636,6 +636,21 @@ def run_as_of_checks(
         and factor_ingested_after == 0
         and not catalog_import_after
     )
+    # C3 rating consumes two independent historical evidence flags.  The
+    # system can have a complete replay chain while the source availability /
+    # revision evidence is incomplete, and vice versa.  Keep both values
+    # rather than collapsing them into a single strict-evidence boolean.
+    system_replay_gap_codes = {
+        "FACTOR_INGESTED_AFTER_AS_OF",
+        "RAW_CATALOG_IMPORTED_AFTER_AS_OF",
+    }
+    source_asof_evidence_blockers = [
+        gap for gap in mandatory_gaps if gap not in system_replay_gap_codes
+    ]
+    source_asof_evidence_complete = not source_asof_evidence_blockers
+    strict_historical_evidence_complete = bool(
+        system_replay_available and source_asof_evidence_complete
+    )
     if mandatory_gaps:
         evidence_status = INSUFFICIENT_ASOF_EVIDENCE
         evidence_completeness = "INSUFFICIENT"
@@ -683,6 +698,11 @@ def run_as_of_checks(
             },
             "candidate_reference_source": candidate_evidence,
             "system_replay_available": system_replay_available,
+            "source_asof_evidence_complete": source_asof_evidence_complete,
+            "source_asof_evidence_blockers": source_asof_evidence_blockers,
+            "strict_historical_evidence_complete": (
+                strict_historical_evidence_complete
+            ),
             "system_replay_blockers": [
                 "factor_ingested_after_as_of"
             ]
