@@ -47,6 +47,27 @@ def _table_columns(conn: sqlite3.Connection, table: str) -> set[str]:
         return set()
 
 
+def _revision_history_table_present(
+    conn: sqlite3.Connection,
+    base_table: str,
+) -> bool:
+    candidates = {
+        f"{base_table}_revisions",
+        f"{base_table}_revision_history",
+        f"{base_table}_history",
+    }
+    try:
+        tables = {
+            str(row[0])
+            for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            )
+        }
+    except sqlite3.Error:
+        return False
+    return bool(candidates & tables)
+
+
 def _date_key(value: Any) -> pd.Timestamp | None:
     if value in (None, ""):
         return None
@@ -151,6 +172,9 @@ def _factor_evidence(
     evidence["revision_history_available"] = bool(
         evidence["field_presence"]["revision_at"]
         and evidence["revision_at"]["present_rows"]
+        and _revision_history_table_present(
+            conn, "factor_return_series"
+        )
     )
     return evidence
 
@@ -276,6 +300,9 @@ def _governed_input_evidence(
             "revision_history_available": bool(
                 "revision_at" in raw_columns
                 and stored["revision_at_missing"] == 0
+                and _revision_history_table_present(
+                    conn, "market_series"
+                )
             ),
             "catalog_imported_after_as_of": bool(
                 imported_date is not None and imported_date > as_of
@@ -308,13 +335,19 @@ def _governed_input_evidence(
             gaps.append(
                 f"RAW_INGESTED_AT_MISSING:{input_spec.series_id}"
             )
-        if "revision_at" not in raw_columns:
+        if "revision_at" not in raw_columns or not _revision_history_table_present(
+            conn, "market_series"
+        ):
             gaps.append(
                 f"RAW_REVISION_HISTORY_UNAVAILABLE:{input_spec.series_id}"
             )
         elif stored["revision_at_missing"]:
             gaps.append(
                 f"RAW_REVISION_AT_MISSING:{input_spec.series_id}"
+            )
+        if stored["revision_at_after_as_of"]:
+            gaps.append(
+                f"RAW_REVISION_AFTER_AS_OF:{input_spec.series_id}"
             )
         if not imported_at:
             gaps.append(
@@ -452,9 +485,9 @@ def _mandatory_evidence_gaps(
         gaps.append("FACTOR_INGESTED_AT_MISSING")
     if factor_evidence["ingested_at"]["rows_after_as_of"]:
         gaps.append("FACTOR_INGESTED_AFTER_AS_OF")
-    if not fields.get("revision_at"):
+    if not factor_evidence["revision_history_available"]:
         gaps.append("FACTOR_REVISION_HISTORY_UNAVAILABLE")
-    elif factor_evidence["revision_at"]["missing_rows"]:
+    elif fields.get("revision_at") and factor_evidence["revision_at"]["missing_rows"]:
         gaps.append("FACTOR_REVISION_AT_MISSING")
     if factor_evidence["revision_at"]["rows_after_as_of"]:
         gaps.append("FACTOR_REVISION_AFTER_AS_OF")

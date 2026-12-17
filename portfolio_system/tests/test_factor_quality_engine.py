@@ -80,7 +80,7 @@ class FactorQualityEngineTests(unittest.TestCase):
         )
         self.assertEqual(
             {item["rule_version"] for item in run["checks"]},
-            {"2.1.3"},
+            {"2.1.4"},
         )
         self.assertTrue(run["report_json"]["factors"]["MARKET"])
 

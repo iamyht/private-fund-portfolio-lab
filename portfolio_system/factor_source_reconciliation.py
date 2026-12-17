@@ -30,6 +30,7 @@ from .factor_reconstruction import reconstruct_weekly_factor
 from .factor_sources import FACTOR_SOURCES
 from .time_availability import (
     latest_completed_weekly_period_end,
+    optional_revision_as_of_clause,
     weekly_period_label,
 )
 
@@ -346,6 +347,7 @@ def run_source_reconciliation_checks(
             source_bundle,
             start_limit,
             end_limit,
+            as_of,
             thresholds,
             rule_version,
         )
@@ -426,6 +428,7 @@ def _source_checks(
     source_bundle: dict[str, dict[str, Any]],
     start_date: pd.Timestamp,
     end_date: pd.Timestamp,
+    as_of_date: pd.Timestamp,
     thresholds: QualityThresholds,
     rule_version: str,
 ) -> QualityCheckResult:
@@ -433,22 +436,27 @@ def _source_checks(
     definition_different = False
     warning_found = False
     affected_dates: set[str] = set()
+    revision_clause, revision_params = optional_revision_as_of_clause(
+        governed_conn, "market_series", as_of_date
+    )
     for input_spec in spec.inputs:
         bundle = source_bundle[input_spec.series_id]
         definition_different = (
             definition_different or not bundle["definition_same"]
         )
         governed_rows = governed_conn.execute(
-            """
+            f"""
             SELECT trade_date,close_value FROM market_series
             WHERE series_id=? AND close_value IS NOT NULL
               AND trade_date>=? AND trade_date<=?
+              {revision_clause}
             ORDER BY trade_date
             """,
             (
                 input_spec.series_id,
                 start_date.strftime("%Y-%m-%d"),
                 end_date.strftime("%Y-%m-%d"),
+                *revision_params,
             ),
         ).fetchall()
         candidate_rows = reference_conn.execute(

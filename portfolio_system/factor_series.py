@@ -24,6 +24,7 @@ from .time_availability import (
     WEEKLY_PERIOD_FREQUENCY,
     market_series_observations,
     normalize_as_of_date,
+    optional_revision_as_of_clause,
 )
 
 FACTOR_SERIES_CONSTRUCTION_VERSION = "v2.1-factor-series-1.0"
@@ -149,14 +150,18 @@ def _load_market_series_input(
     ).fetchone()
     if catalog_row is None:
         raise ValueError(f"缺少市场序列目录: {series_id}")
+    revision_clause, revision_params = optional_revision_as_of_clause(
+        conn, "market_series", as_of_date
+    )
     rows = conn.execute(
-        """
+        f"""
         SELECT trade_date,close_value
         FROM market_series
         WHERE series_id=? AND close_value IS NOT NULL
+        {revision_clause}
         ORDER BY trade_date
         """,
-        (series_id,),
+        (series_id, *revision_params),
     ).fetchall()
     if not rows:
         raise ValueError(f"缺少市场序列数据: {series_id}")

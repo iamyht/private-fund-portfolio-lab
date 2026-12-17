@@ -17,6 +17,7 @@ from .factor_quality_specs import FactorQualitySpec
 from .time_availability import (
     WEEKLY_PERIOD_FREQUENCY,
     market_series_observations,
+    optional_revision_as_of_clause,
     weekly_period_label,
 )
 
@@ -63,14 +64,18 @@ def load_governed_series(
     ).fetchone()
     if catalog is None:
         raise LookupError(f"缺少原始序列目录: {series_id}")
+    revision_clause, revision_params = optional_revision_as_of_clause(
+        conn, "market_series", as_of_date
+    )
     rows = conn.execute(
-        """
+        f"""
         SELECT trade_date,close_value
         FROM market_series
         WHERE series_id=? AND close_value IS NOT NULL
+        {revision_clause}
         ORDER BY trade_date
         """,
-        (series_id,),
+        (series_id, *revision_params),
     ).fetchall()
     if not rows:
         raise LookupError(f"缺少原始序列观测: {series_id}")
@@ -164,11 +169,15 @@ def raw_boundary_evidence(
     conn: Any,
     spec: FactorQualitySpec,
     row: Mapping[str, Any],
+    as_of_date: Any = None,
 ) -> list[dict[str, Any]]:
     """Return raw closes at a factor row's stored period boundaries."""
     evidence: list[dict[str, Any]] = []
     start = str(row.get("period_start") or "")
     end = str(row.get("period_end") or "")
+    revision_clause, revision_params = optional_revision_as_of_clause(
+        conn, "market_series", as_of_date
+    )
     for input_spec in spec.inputs:
         item: dict[str, Any] = {
             "series_id": input_spec.series_id,
@@ -185,11 +194,12 @@ def raw_boundary_evidence(
             if not date_value:
                 continue
             raw = conn.execute(
-                """
+                f"""
                 SELECT close_value FROM market_series
                 WHERE series_id=? AND trade_date=?
+                {revision_clause}
                 """,
-                (input_spec.series_id, date_value),
+                (input_spec.series_id, date_value, *revision_params),
             ).fetchone()
             if raw is not None and raw["close_value"] is not None:
                 item[key] = float(raw["close_value"])

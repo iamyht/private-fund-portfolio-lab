@@ -383,6 +383,43 @@ def filter_observations_as_of(
     return observations.loc[mask].copy()
 
 
+def optional_revision_as_of_clause(
+    conn: Any,
+    table: str,
+    as_of_date: Any = None,
+    *,
+    alias: str | None = None,
+) -> tuple[str, list[Any]]:
+    """Return an SQL guard for an optional ``revision_at`` column.
+
+    The current governing tables do not store historical revisions.  When a
+    future schema (or a test copy) adds a nullable ``revision_at`` timestamp,
+    rows whose revision timestamp is later than the query cutoff must not be
+    used.  Rows without revision metadata remain eligible; their lack of a
+    verifiable pre-revision version is handled by the ASOF evidence checks.
+    """
+
+    cutoff = normalize_as_of_date(as_of_date)
+    if cutoff is None:
+        return "", []
+    try:
+        columns = {
+            row[1]
+            for row in conn.execute(f'PRAGMA table_info("{table}")')
+        }
+    except Exception:
+        return "", []
+    if "revision_at" not in columns:
+        return "", []
+    prefix = f"{alias}." if alias else ""
+    return (
+        f" AND ({prefix}revision_at IS NULL"
+        f" OR trim({prefix}revision_at)=''"
+        f" OR substr({prefix}revision_at,1,10)<=?)",
+        [cutoff.strftime("%Y-%m-%d")],
+    )
+
+
 def _confidence_min(left: str, right: str) -> str:
     return min(
         (left, right),

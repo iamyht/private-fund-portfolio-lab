@@ -39,6 +39,7 @@ from .migrations import ensure_schema
 from .time_availability import (
     market_series_observations,
     normalize_as_of_date,
+    optional_revision_as_of_clause,
     weekly_period_label,
     weekly_period_labels,
     weekly_return_frame,
@@ -144,23 +145,29 @@ def _load_factor_rows(
     observation_start: pd.Timestamp | None,
     observation_end: pd.Timestamp | None,
 ) -> list[dict[str, Any]]:
+    revision_clause, revision_params = optional_revision_as_of_clause(
+        conn, "factor_return_series", as_of_date
+    )
+    revision_select = ", revision_at" if revision_clause else ""
     rows = conn.execute(
-        """
+        f"""
         SELECT rowid AS row_order, factor_code, observation_date,
                period_start, period_end, available_at, ingested_at,
-               return_value,
+               return_value{revision_select},
                return_type, frequency, source, source_series_id,
                construction_version, quality_flag, confidence, is_primary
         FROM factor_return_series
         WHERE factor_code=? AND is_primary=1
           AND observation_date<=?
           AND substr(available_at,1,10)<=?
+          {revision_clause}
         ORDER BY rowid
         """,
         (
             factor_code,
             as_of_date.strftime("%Y-%m-%d"),
             as_of_date.strftime("%Y-%m-%d"),
+            *revision_params,
         ),
     ).fetchall()
     payload = [dict(row) for row in rows]
@@ -196,14 +203,18 @@ def _load_reference_calendar(
     ).fetchone()
     if catalog_row is None:
         raise ValueError(f"缺少因子参考日历序列目录: {series_id}")
+    revision_clause, revision_params = optional_revision_as_of_clause(
+        conn, "market_series", as_of_date
+    )
     rows = conn.execute(
-        """
+        f"""
         SELECT trade_date,close_value
         FROM market_series
         WHERE series_id=? AND close_value IS NOT NULL
+        {revision_clause}
         ORDER BY trade_date
         """,
-        (series_id,),
+        (series_id, *revision_params),
     ).fetchall()
     if not rows:
         raise ValueError(f"缺少因子参考日历序列数据: {series_id}")
@@ -691,8 +702,11 @@ def run_quality_checks(
                         *,
                         _conn: sqlite3.Connection = write_conn,
                         _spec=spec,
+                        _as_of=as_of,
                     ) -> list[dict[str, Any]]:
-                        return raw_boundary_evidence(_conn, _spec, row)
+                        return raw_boundary_evidence(
+                            _conn, _spec, row, _as_of
+                        )
                 anomaly_results = run_anomaly_checks(
                     factor_code,
                     rows,
