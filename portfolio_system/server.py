@@ -94,6 +94,14 @@ from .strategy_profile import (
 )
 from .factor_catalog import list_factor_catalog
 from .factor_sources import list_factor_sources
+from .factor_quality_rating_api import (
+    RatingReadError,
+    explain_factor_quality_rating,
+    get_factor_quality_rating,
+    get_factor_quality_rating_run_detail,
+    list_current_factor_quality_ratings,
+    list_factor_quality_rating_runs,
+)
 
 
 ROOT = Path(__file__).resolve().parent
@@ -655,6 +663,112 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path == "/api/meta":
             self.send_json(meta_payload())
             return
+        if parsed.path.startswith("/api/v5/factors/quality-ratings"):
+            query = parse_qs(parsed.query)
+            try:
+                if parsed.path == "/api/v5/factors/quality-ratings":
+                    self.send_json(
+                        list_current_factor_quality_ratings(
+                            factor_id=(
+                                query.get("factor_id") or [None]
+                            )[0],
+                            effective_rating=(
+                                query.get("effective_rating") or [None]
+                            )[0],
+                            as_of_date=(
+                                query.get("as_of_date") or [None]
+                            )[0],
+                        )
+                    )
+                elif parsed.path == "/api/v5/factors/quality-ratings/runs":
+                    self.send_json(
+                        list_factor_quality_rating_runs(
+                            limit=(query.get("limit") or ["50"])[0],
+                            offset=(query.get("offset") or ["0"])[0],
+                            run_status=(
+                                query.get("run_status") or [None]
+                            )[0],
+                            factor_id=(
+                                query.get("factor_id") or [None]
+                            )[0],
+                            quality_run_id=(
+                                query.get("quality_run_id") or [None]
+                            )[0],
+                            as_of_from=(
+                                query.get("as_of_from") or [None]
+                            )[0],
+                            as_of_to=(
+                                query.get("as_of_to") or [None]
+                            )[0],
+                            rating_rule_version=(
+                                query.get("rating_rule_version") or [None]
+                            )[0],
+                        )
+                    )
+                elif parsed.path.startswith(
+                    "/api/v5/factors/quality-ratings/runs/"
+                ):
+                    run_id = unquote(
+                        parsed.path.rsplit("/", 1)[-1]
+                    )
+                    self.send_json(
+                        get_factor_quality_rating_run_detail(run_id)
+                    )
+                else:
+                    self.send_error(HTTPStatus.NOT_FOUND)
+                    return
+            except RatingReadError as exc:
+                self.send_json(exc.payload(), exc.status)
+            return
+        if parsed.path.startswith("/api/v5/factors/"):
+            parts = parsed.path.strip("/").split("/")
+            if (
+                len(parts) == 5
+                and parts[2] == "factors"
+                and parts[4] == "quality-rating"
+                and parts[3] not in {"quality-ratings", "catalog", "sources"}
+            ):
+                factor_id = unquote(parts[3])
+                query = parse_qs(parsed.query)
+                try:
+                    self.send_json(
+                        get_factor_quality_rating(
+                            factor_id,
+                            rating_run_id=(
+                                query.get("rating_run_id") or [None]
+                            )[0],
+                            as_of_date=(
+                                query.get("as_of_date") or [None]
+                            )[0],
+                        )
+                    )
+                except RatingReadError as exc:
+                    self.send_json(exc.payload(), exc.status)
+                return
+            if (
+                len(parts) == 6
+                and parts[2] == "factors"
+                and parts[4] == "quality-rating"
+                and parts[5] == "explain"
+                and parts[3] not in {"quality-ratings", "catalog", "sources"}
+            ):
+                factor_id = unquote(parts[3])
+                query = parse_qs(parsed.query)
+                try:
+                    self.send_json(
+                        explain_factor_quality_rating(
+                            factor_id,
+                            rating_run_id=(
+                                query.get("rating_run_id") or [None]
+                            )[0],
+                            as_of_date=(
+                                query.get("as_of_date") or [None]
+                            )[0],
+                        )
+                    )
+                except RatingReadError as exc:
+                    self.send_json(exc.payload(), exc.status)
+                return
         if parsed.path == "/api/v5/strategies/taxonomy":
             self.send_json(list_taxonomy())
             return

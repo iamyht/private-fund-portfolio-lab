@@ -11,6 +11,10 @@
 - **C3-2-2 已验收：** 故障恢复 12 项、不可变性 4 项、一致性 6 项，共 22 项；
   当前 `portfolio_system/tests` 322 项、根目录 `tests` 6 项，合计 328 项；
   验收记录见 [`V2.1_PHASE2B3C3_2_2_ACCEPTANCE.md`](../V2.1_PHASE2B3C3_2_2_ACCEPTANCE.md)
+- **C3-2-3 已验收：** API 契约已冻结；T419–T431 共 13 项已实现并通过；
+  当前 `portfolio_system/tests` 335 项、根目录 `tests` 6 项，合计 341 项；
+  详见 [`C3_2_3_DEVELOPMENT_GUIDE.md`](../C3_2_3_DEVELOPMENT_GUIDE.md)；
+  验收记录见 [`V2.1_PHASE2B3C3_2_3_ACCEPTANCE.md`](../V2.1_PHASE2B3C3_2_3_ACCEPTANCE.md)
 
 ## 1. 测试分层和文件规划
 
@@ -31,7 +35,7 @@
 | `test_factor_quality_rating_consistency.py` | C3-2-2 已实现（6 项）：T414、T416；只读一致性、状态/结果/范围、目录漂移 |
 | `factor_rating_fault_support.py` | C3-2-2 测试辅助：连接代理、最终状态快照、目录漂移构造 |
 | `test_factor_quality_rating_isolation.py` | 计划用于 C3-2-4 的历史隔离/无外部副作用回归 |
-| `test_factor_quality_rating_api.py` | 计划用于 C3-2-3（T404） |
+| `test_factor_quality_rating_api.py` | C3-2-3 已实现（13 项）：T419–T431；T404 为总体验收 |
 | C3-3 前端/API 测试 | T501–T503 |
 
 ## 2. 测试数据与环境原则
@@ -220,6 +224,23 @@ T401–T405 的端到端与 API 一致性仍由 C3-2-4 继续完成；C3-2-1 覆
 
 C3-2-2 最终 22 项测试全部通过；全量 `portfolio_system/tests` 322 项、根目录 `tests`
 6 项，合计 328 项通过。
+
+### 7.3 C3-2-3 已验收测试（T419–T431）
+
+文件：`test_factor_quality_rating_api.py`，共 13 项 T419–T431；T404 保留为总体
+API/DB 一致性验收。
+
+| 范围 | 验收重点 |
+|---|---|
+| T419–T421 | 当前评级选择、`FAILED` 不遮蔽旧评级、`PARTIAL`/`UNASSESSED`、`has_persisted_rating` |
+| T422–T424 | as-of 的 `as_of_date` + `generated_at` 截断、精确运行、无结果 HTTP 语义 |
+| T425–T427 | 目录成员/`RETIRED` 历史因子、目录漂移、`integrity_status` 及运行级/单因子降级范围 |
+| T428–T429 | 运行列表分页/`NOT_CHECKED`、运行详情轻量摘要和完整性状态 |
+| T430–T431 | explain 完整证据/原始检查、只读约束、Schema 15/缺表 503、不自动迁移 |
+
+已断言：GET 不计算评级、不修改数据库；历史解释不读取当前人工核验表；原始检查来自
+对应 `quality_run_id`；`stored_rating`、`effective_rating`、`run_status` 三者不混淆；
+不复用 QF010；生产库不迁移。C3-2-3 全量 341 项通过。
 
 ## 8. C3-3 前端与回归
 

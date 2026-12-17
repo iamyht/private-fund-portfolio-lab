@@ -1,20 +1,22 @@
 # Phase 2B-3C-3 C3 因子质量评级引擎规格
 
-- **状态：** C3-0 规则冻结；C3-1 已验收；C3-2-0 设计已验收；C3-2-1 已验收并独立提交；C3-2-2 已验收并独立提交；C3-2-3/4 未启动
+- **状态：** C3-0 规则冻结；C3-1 已验收；C3-2-0 设计已验收；C3-2-1 已验收并独立提交；C3-2-2 已验收并独立提交；C3-2-3 已验收并独立提交；C3-2-4 未启动
 - **评级规则版本：** `2.1.5`
 - **兼容质量规则版本：** `2.1.4`（保持不变，不在 C3 升级）
 - **权威规则文件：**
   [`rating_rules/factor_quality_rating_rules_v2_1_5.json`](rating_rules/factor_quality_rating_rules_v2_1_5.json)
   与运行副本 `portfolio_system/config/factor_quality_rating_rules_v2_1_5.json`
   （两份必须逐字节一致）
-- **代码基线：** C3-0 `c479ffe` / `v2.1-phase2b3c3-0-accepted`；C3-1 标签 `v2.1-phase2b3c3-1-accepted`；C3-2-1 标签 `v2.1-phase2b3c3-2-1-accepted`；C3-2-2 标签 `v2.1-phase2b3c3-2-2-accepted`
+- **代码基线：** C3-0 `c479ffe` / `v2.1-phase2b3c3-0-accepted`；C3-1 标签 `v2.1-phase2b3c3-1-accepted`；C3-2-1 标签 `v2.1-phase2b3c3-2-1-accepted`；C3-2-2 标签 `v2.1-phase2b3c3-2-2-accepted`；C3-2-3 标签 `v2.1-phase2b3c3-2-3-accepted`
 - **代码 Schema：** 18（C3-2-1 已实现，C3-2-2 未改变）；**生产 Schema：** 15（C3-2 不迁移）
 - **验收记录：** [`V2.1_PHASE2B3C3_0_ACCEPTANCE.md`](../V2.1_PHASE2B3C3_0_ACCEPTANCE.md)、
   [`V2.1_PHASE2B3C3_1_ACCEPTANCE.md`](../V2.1_PHASE2B3C3_1_ACCEPTANCE.md)、
   [`C3_2_0_SCHEMA18_REVIEW.md`](C3_2_0_SCHEMA18_REVIEW.md)（C3-2-0 设计评审与冻结决策）、
   [`V2.1_PHASE2B3C3_2_1_ACCEPTANCE.md`](../V2.1_PHASE2B3C3_2_1_ACCEPTANCE.md)、
-  [`V2.1_PHASE2B3C3_2_2_ACCEPTANCE.md`](../V2.1_PHASE2B3C3_2_2_ACCEPTANCE.md)
+  [`V2.1_PHASE2B3C3_2_2_ACCEPTANCE.md`](../V2.1_PHASE2B3C3_2_2_ACCEPTANCE.md)、
+  [`V2.1_PHASE2B3C3_2_3_ACCEPTANCE.md`](../V2.1_PHASE2B3C3_2_3_ACCEPTANCE.md)
 - **C3-2-2 冻结指引：** [`C3_2_2_DEVELOPMENT_GUIDE.md`](C3_2_2_DEVELOPMENT_GUIDE.md)
+- **C3-2-3 冻结指引：** [`C3_2_3_DEVELOPMENT_GUIDE.md`](C3_2_3_DEVELOPMENT_GUIDE.md)
 
 C3-0 只交付规则、映射、状态设计、配置校验和修订后的验收资料；不实现评级引擎、
 不新增评级表、不写入等级状态。
@@ -769,4 +771,43 @@ API 和界面测试。C3-2-1 最终新增 16 项持久化/迁移/提交前守护
 - 未修改 Schema 18、C3-1 评级规则、生产数据库；生产仍为 Schema 15、3,147 条因子收益、
   13 个 `UNASSESSED` 质量状态；未迁移、未重启、未执行因子回归；
 - C3-2-2 已验收并独立提交、推送，标签 `v2.1-phase2b3c3-2-2-accepted`；
-  C3-2-3/C3-2-4、C3-3、C4/C5 未启动。
+  C3-2-3 API 契约随后冻结（见第 20 节）；C3-2-4、C3-3、C4/C5 未启动。
+
+## 20. C3-2-3 只读 API 设计冻结与实现结果（2026-12-18，已验收）
+
+- 设计冻结指引：[`C3_2_3_DEVELOPMENT_GUIDE.md`](C3_2_3_DEVELOPMENT_GUIDE.md)；
+- 状态：API 契约设计冻结，**已验收并独立提交**；基线为 C3-2-2 `c3f3a6d`；
+- 范围：五个 GET 端点、读取服务、完整性/证据解释、HTTP 路由和 T419–T431；
+- 三个严格分离的概念：
+  - `stored_rating`：数据库实际保存的因子评级，永不改写；
+  - `effective_rating`：读取完整性复核后允许展示的评级，仅为 API 派生值；
+  - `run_status`：运行级 `SUCCESS`/`PARTIAL`/`FAILED`；
+- 当前评级选择：按因子结果 `as_of_date DESC, rating_run_id DESC`；`SUCCESS`/`PARTIAL`
+  参与，`FAILED` 零结果不遮蔽旧结果；`PARTIAL` 的 `UNASSESSED` 不回退旧 `PASS`；
+- 当前列表只返回有持久化结果的因子，返回 `has_persisted_rating` 和
+  `factor_catalog_status`；`RETIRED` 历史结果不静默丢弃；
+- as-of 查询同时按 `run.as_of_date <= D` 和 `run.generated_at < D 次日
+  Asia/Shanghai 00:00` 截断，防止未来创建的评级污染历史查询；
+- 读取完整性使用独立 `integrity_status`（`VALID`/`WARNING`/`ERROR`/
+  `INSUFFICIENT_EVIDENCE`；运行列表默认 `NOT_CHECKED`），**不复用 QF010**；
+- 运行级完整性错误使该运行全部结果有效评级降为 `UNASSESSED`；单因子局部错误只降级
+  该因子；目录漂移警告不降级；`stored_rating` 保留；
+- `ERROR`/`INSUFFICIENT_EVIDENCE` 结果的有效评级不得为 `PASS`；读取时完整性原因不追加
+  到持久化 `rating_reasons`；
+- 历史解释只使用持久化 `rating_reasons`/`review_evidence` 和对应 `quality_run_id`
+  的原始检查，不读取当前人工核验表、不重算评级；
+- 运行列表按 `rating_run_id DESC`，使用 `limit`/`offset`/`total`/`has_more`，默认
+  `integrity_status=NOT_CHECKED`；运行详情返回轻量摘要和完整完整性；
+- 不新增独立完整性端点；GET 不写入、不计算、不迁移；Schema 15/缺表返回 503；
+- 生产仍为 Schema 15；未修改 Schema 18、C3-1 规则或 C3-2-2 语义；C3-2-4、C3-3、
+  C4/C5 未启动。
+- 实现文件：新增 `portfolio_system/factor_quality_rating_api.py`；在 `server.py`
+  增加五个 GET 路由；在 `factor_quality_rating_store.py` 增加向后兼容的逐结果
+  JSON 容错读取选项；新增 `test_factor_quality_rating_api.py`（13 项，T419–T431）；
+- 实现结果支持 `stored_rating`/`effective_rating`/`run_status` 三分离、运行级与
+  单因子局部完整性降级、as-of 的 `as_of_date` + `generated_at` 截断、
+  `has_persisted_rating`、`factor_catalog_status`、运行列表 `limit`/`offset`/
+  `total`/`has_more`、运行详情摘要和 explain；
+- 全量回归：`portfolio_system/tests` 335 项 + 根目录 `tests` 6 项，合计 341 项通过；
+- C3-2-3 已验收并独立提交、推送，标签 `v2.1-phase2b3c3-2-3-accepted`；
+  生产仍为 Schema 15。C3-2-4、C3-3、C4/C5 未启动。

@@ -53,7 +53,7 @@
 - [x] 确认评级不读取 `factor_catalog.quality_status`，不修改因子序列/检查/核验/快照/状态
 - [x] 复核规则配置与代码行为一致；全量回归并提交 C3-1
 
-## C3-2 持久化与只读 API（C3-2-0、C3-2-1、C3-2-2 已验收）
+## C3-2 持久化与只读 API（C3-2-0、C3-2-1、C3-2-2、C3-2-3 已验收）
 
 C3-2-0 于 2026-12-17 原则性验收通过，六项冻结决策全部同意，第 5 项按故障边界修订；
 详见 [`C3_2_0_SCHEMA18_REVIEW.md`](C3_2_0_SCHEMA18_REVIEW.md)。
@@ -113,17 +113,34 @@ C3-2-2 新增 22 项测试（故障恢复 12、不可变 4、一致性 6）；�
 `portfolio_system/tests` 322 项、根目录 `tests` 6 项，合计 328 项通过。C3-2-2 已
 验收并独立提交、推送，标签 `v2.1-phase2b3c3-2-2-accepted`；C3-2-3/C3-2-4 未启动。
 
-### C3-2-3 只读 API（待启动）
+### C3-2-3 只读 API（验收通过；独立提交并打标签）
 
-- [ ] 实现只读 API：
+设计冻结指引见 [`C3_2_3_DEVELOPMENT_GUIDE.md`](C3_2_3_DEVELOPMENT_GUIDE.md)。
+验收记录见 [`V2.1_PHASE2B3C3_2_3_ACCEPTANCE.md`](../V2.1_PHASE2B3C3_2_3_ACCEPTANCE.md)。
+
+C3-2-3 API 按 2026-12-18 用户决定使用显式 `stored_rating` / `effective_rating` 字段；
+数据库列仍为 `rating`。这是对 C3-2-0 “API 使用 `rating`”命名在 API 层的细化。
+
+- [x] 实现只读 API：
   - `/api/v5/factors/quality-ratings`
   - `/api/v5/factors/{factor_id}/quality-rating`
   - `/api/v5/factors/quality-ratings/runs`
   - `/api/v5/factors/quality-ratings/runs/{run_id}`
   - `/api/v5/factors/{factor_id}/quality-rating/explain`
-- [ ] 提供后台服务/明确授权的管理触发方式（不得通过 GET 隐式写入）
-- [ ] 读取/解释时摘要复核，QF010 不一致不返回 PASS
-- [ ] 实现 T401–T405 中 API/DB 一致性及历史/解释测试
+- [x] 本阶段不新增后台触发/管理写入入口；沿用 C3-2-1 显式写入服务，GET 全程只读
+- [x] 读取时完整性复核使用独立 `integrity_status`；不复用 QF010；
+  `ERROR`/`INSUFFICIENT_EVIDENCE` 结果的有效评级不得为 PASS
+- [x] 实现 T404 及 C3-2-3 细化测试 T419–T431
+- [x] 区分 `stored_rating`、`effective_rating` 与 `run_status`，支持运行级/单因子局部降级
+- [x] as-of 查询同时按 `as_of_date` 和 `generated_at` 截断
+- [x] 支持 `has_persisted_rating`、`factor_catalog_status`、`RETIRED` 历史因子
+
+C3-2-3 实现文件：`factor_quality_rating_api.py`、`server.py`（五个 GET 路由）、
+`factor_quality_rating_store.py`（向后兼容的逐结果 JSON 容错读取）、
+`test_factor_quality_rating_api.py`（13 项，T419–T431）。全量
+`portfolio_system/tests` 335 项 + 根目录 `tests` 6 项，合计 341 项通过。
+C3-2-3 已验收并独立提交、推送，标签 `v2.1-phase2b3c3-2-3-accepted`；
+C3-2-4 未启动。
 
 ### C3-2-4 完整回归与验收（待启动）
 

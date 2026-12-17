@@ -1241,7 +1241,11 @@ def _parse_json_array(value: Any) -> list[Any]:
     return parsed
 
 
-def _read_result_row(row: sqlite3.Row) -> dict[str, Any]:
+def _read_result_row(
+    row: sqlite3.Row,
+    *,
+    tolerate_invalid_json: bool = False,
+) -> dict[str, Any]:
     result: dict[str, Any] = {
         "rating_run_id": int(row["rating_run_id"]),
         "factor_id": row["factor_id"],
@@ -1250,8 +1254,17 @@ def _read_result_row(row: sqlite3.Row) -> dict[str, Any]:
     }
     for field in _COUNT_FIELDS:
         result[field] = int(row[field])
+    invalid_json_fields: list[str] = []
     for public_field, db_field in _JSON_FIELDS:
-        result[public_field] = _parse_json_array(row[db_field])
+        try:
+            result[public_field] = _parse_json_array(row[db_field])
+        except Exception:
+            if not tolerate_invalid_json:
+                raise
+            result[public_field] = None
+            invalid_json_fields.append(public_field)
+    if invalid_json_fields:
+        result["_invalid_json_fields"] = invalid_json_fields
     result.update(
         {
             "data_digest": row["data_digest"],
@@ -1273,6 +1286,7 @@ def get_factor_quality_rating_run(
     rating_run_id: int,
     *,
     db: str | Path = OUT_DB,
+    tolerate_invalid_json: bool = False,
 ) -> dict[str, Any] | None:
     """Read one persisted rating run; never calculates or writes."""
 
@@ -1296,7 +1310,13 @@ def get_factor_quality_rating_run(
     payload = {key: run[key] for key in run.keys()}
     payload["rating_run_id"] = int(payload["rating_run_id"])
     payload["quality_run_id"] = int(payload["quality_run_id"])
-    payload["results"] = [_read_result_row(row) for row in results]
+    payload["results"] = [
+        _read_result_row(
+            row,
+            tolerate_invalid_json=tolerate_invalid_json,
+        )
+        for row in results
+    ]
     return payload
 
 
@@ -1304,6 +1324,7 @@ def verify_factor_quality_rating_run_digests(
     rating_run_id: int,
     *,
     db: str | Path = OUT_DB,
+    tolerate_invalid_json: bool = False,
 ) -> dict[str, Any]:
     """Recompute stored digests without consulting current reviews.
 
@@ -1312,7 +1333,11 @@ def verify_factor_quality_rating_run_digests(
     runs, never the digest validity of a historical run.
     """
 
-    run = get_factor_quality_rating_run(rating_run_id, db=db)
+    run = get_factor_quality_rating_run(
+        rating_run_id,
+        db=db,
+        tolerate_invalid_json=tolerate_invalid_json,
+    )
     if run is None:
         raise LookupError(f"rating run not found: {rating_run_id}")
     quality_run_id = int(run["quality_run_id"])
@@ -1329,6 +1354,20 @@ def verify_factor_quality_rating_run_digests(
     data_ok = True
     for result in run["results"]:
         factor = str(result["factor_id"]).strip().upper()
+        if result.get("_invalid_json_fields"):
+            data_ok = False
+            data_checks.append(
+                {
+                    "factor_id": factor,
+                    "declared_data_digest": result["data_digest"],
+                    "recomputed_data_digest": None,
+                    "data_digest_ok": False,
+                    "invalid_json_fields": list(
+                        result["_invalid_json_fields"]
+                    ),
+                }
+            )
+            continue
         recomputed = build_factor_rating_data_digest(
             factor_id=factor,
             as_of_date=run["as_of_date"],
@@ -1393,6 +1432,7 @@ def verify_factor_quality_rating_run_consistency(
     rating_run_id: int,
     *,
     db: str | Path = OUT_DB,
+    tolerate_invalid_json: bool = False,
 ) -> dict[str, Any]:
     """Read-only structural, result-set and digest consistency report.
 
@@ -1422,7 +1462,11 @@ def verify_factor_quality_rating_run_consistency(
         issues.append(item)
 
     try:
-        run = get_factor_quality_rating_run(rating_run_id, db=db)
+        run = get_factor_quality_rating_run(
+            rating_run_id,
+            db=db,
+            tolerate_invalid_json=tolerate_invalid_json,
+        )
     except Exception as exc:  # noqa: BLE001 - invalid stored row
         add_issue(
             "INVALID_STORED_RUN",
@@ -1585,6 +1629,7 @@ def verify_factor_quality_rating_run_consistency(
         digest_result = verify_factor_quality_rating_run_digests(
             rating_run_id,
             db=db,
+            tolerate_invalid_json=tolerate_invalid_json,
         )
         data_digests_ok = bool(digest_result.get("data_digests_ok"))
         input_digest_ok = digest_result.get("input_digest_ok")
