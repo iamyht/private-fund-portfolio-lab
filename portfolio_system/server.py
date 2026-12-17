@@ -92,11 +92,12 @@ from .strategy_profile import (
     get_latest_profile_snapshot,
     run_strategy_profiles,
 )
+from .factor_catalog import list_factor_catalog
 
 
 ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "static"
-APP_VERSION = "2.1.0-dev.1"
+APP_VERSION = "2.1.0-dev.2"
 
 
 def rows_json(rows: list[sqlite3.Row]) -> list[dict]:
@@ -655,6 +656,27 @@ class Handler(BaseHTTPRequestHandler):
             return
         if parsed.path == "/api/v5/strategies/taxonomy":
             self.send_json(list_taxonomy())
+            return
+        if parsed.path == "/api/v5/factors/catalog":
+            query = parse_qs(parsed.query)
+            try:
+                self.send_json(
+                    list_factor_catalog(
+                        status=(query.get("status") or [""])[0],
+                        factor_group=(
+                            query.get("factor_group") or [""]
+                        )[0],
+                    )
+                )
+            except ValueError as exc:
+                self.send_json(
+                    {
+                        "api_version": "v5",
+                        "error": str(exc),
+                        "code": "INVALID_INPUT",
+                    },
+                    400,
+                )
             return
         if parsed.path == "/api/v5/strategies/classifications":
             query = parse_qs(parsed.query)

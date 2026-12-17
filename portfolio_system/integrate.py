@@ -73,6 +73,8 @@ PRESERVED_EXTENSION_TABLES = (
     "strategy_classification_history",
     "strategy_profile_runs",
     "strategy_profile_snapshot",
+    "factor_catalog",
+    "factor_return_series",
 )
 
 SOURCE_DBS = {

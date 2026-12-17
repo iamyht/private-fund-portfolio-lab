@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from datetime import datetime, timezone
 
+from .factor_definitions import (
+    FACTOR_CATALOG_VERSION,
+    FACTOR_DEFINITIONS,
+)
 from .strategy_taxonomy import STRATEGY_TYPES, TAXONOMY_VERSION
 
-CURRENT_SCHEMA_VERSION = 13
+CURRENT_SCHEMA_VERSION = 14
 
 
 EXTRA_PRODUCT_METRIC_COLUMNS = {
@@ -785,6 +790,63 @@ def ensure_schema(conn: sqlite3.Connection) -> int:
           ON strategy_profile_snapshot(profile_status, as_of_date);
         """
     )
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS factor_catalog(
+          factor_code TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          factor_group TEXT NOT NULL,
+          description TEXT,
+          construction_method TEXT,
+          formula TEXT,
+          return_basis TEXT,
+          frequency TEXT,
+          rebalance_frequency TEXT,
+          transaction_cost_assumption TEXT,
+          source_db TEXT,
+          source_series_json TEXT,
+          publish_date TEXT,
+          first_available_date TEXT,
+          history_start TEXT,
+          availability_status TEXT NOT NULL,
+          status_reason TEXT,
+          confidence TEXT,
+          walk_forward_eligible INTEGER NOT NULL DEFAULT 0,
+          catalog_version TEXT NOT NULL,
+          evidence_json TEXT,
+          notes TEXT,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_factor_catalog_status
+          ON factor_catalog(availability_status, factor_group);
+        CREATE TABLE IF NOT EXISTS factor_return_series(
+          factor_code TEXT NOT NULL,
+          observation_date TEXT NOT NULL,
+          period_start TEXT,
+          period_end TEXT,
+          available_at TEXT NOT NULL,
+          return_value REAL NOT NULL,
+          return_type TEXT,
+          frequency TEXT,
+          source TEXT,
+          source_series_id TEXT,
+          source_version TEXT,
+          factor_version TEXT,
+          construction_version TEXT NOT NULL,
+          quality_flag TEXT,
+          confidence TEXT,
+          is_primary INTEGER NOT NULL DEFAULT 1,
+          ingested_at TEXT,
+          created_at TEXT NOT NULL,
+          PRIMARY KEY(factor_code, observation_date, construction_version)
+        );
+        CREATE INDEX IF NOT EXISTS idx_factor_return_series_lookup
+          ON factor_return_series(factor_code, available_at);
+        CREATE INDEX IF NOT EXISTS idx_factor_return_series_date
+          ON factor_return_series(observation_date);
+        """
+    )
     taxonomy_now = _now()
     conn.executemany(
         """
@@ -806,6 +868,59 @@ def ensure_schema(conn: sqlite3.Connection) -> int:
             )
             for item in STRATEGY_TYPES
         ],
+    )
+    factor_now = _now()
+    factor_rows = []
+    for item in FACTOR_DEFINITIONS:
+        factor_rows.append(
+            (
+                str(item["factor_code"]),
+                str(item["name"]),
+                str(item["factor_group"]),
+                item.get("description"),
+                item.get("construction_method"),
+                item.get("formula"),
+                item.get("return_basis"),
+                item.get("frequency"),
+                item.get("rebalance_frequency"),
+                item.get("transaction_cost_assumption"),
+                item.get("source_db"),
+                json.dumps(
+                    item.get("source_series") or [],
+                    ensure_ascii=False,
+                    sort_keys=True,
+                ),
+                item.get("publish_date"),
+                item.get("first_available_date"),
+                item.get("history_start"),
+                str(item["availability_status"]),
+                item.get("status_reason"),
+                item.get("confidence"),
+                int(item.get("walk_forward_eligible", 0)),
+                FACTOR_CATALOG_VERSION,
+                json.dumps(
+                    item.get("evidence") or {},
+                    ensure_ascii=False,
+                    sort_keys=True,
+                ),
+                item.get("notes"),
+                factor_now,
+                factor_now,
+            )
+        )
+    conn.executemany(
+        """
+        INSERT OR IGNORE INTO factor_catalog(
+          factor_code,name,factor_group,description,construction_method,
+          formula,return_basis,frequency,rebalance_frequency,
+          transaction_cost_assumption,source_db,source_series_json,
+          publish_date,first_available_date,history_start,
+          availability_status,status_reason,confidence,
+          walk_forward_eligible,catalog_version,evidence_json,notes,
+          created_at,updated_at
+        ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        """,
+        factor_rows,
     )
     already = conn.execute(
         "SELECT 1 FROM schema_version WHERE version=2"
@@ -963,6 +1078,24 @@ def ensure_schema(conn: sqlite3.Connection) -> int:
             "INSERT INTO migration_log(version,status,details,logged_at) VALUES(13,'success',?,?)",
             (
                 "Added strategy taxonomy, classification history and profile runs/snapshots",
+                _now(),
+            ),
+        )
+    already = conn.execute(
+        "SELECT 1 FROM schema_version WHERE version=14"
+    ).fetchone()
+    if not already:
+        conn.execute(
+            "INSERT INTO schema_version VALUES(14,?,?)",
+            (
+                _now(),
+                "V2.1 Phase 2A factor catalog and factor data contract",
+            ),
+        )
+        conn.execute(
+            "INSERT INTO migration_log(version,status,details,logged_at) VALUES(14,'success',?,?)",
+            (
+                "Added factor catalog, factor return data contract and factor definitions",
                 _now(),
             ),
         )

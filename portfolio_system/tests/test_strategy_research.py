@@ -3,6 +3,7 @@ import sqlite3
 import tempfile
 import threading
 import unittest
+import urllib.error
 import urllib.request
 from contextlib import ExitStack
 from pathlib import Path
@@ -13,6 +14,7 @@ import pandas as pd
 
 from portfolio_system import analytics
 from portfolio_system import server
+from portfolio_system.factor_catalog import list_factor_catalog
 from portfolio_system.integrate import preserve_extension_tables
 from portfolio_system.market_data_engine import (
     market_weekly_frame,
@@ -125,8 +127,7 @@ class StrategyClassificationTests(unittest.TestCase):
         ).fetchone()[0]
         taxonomy = list_taxonomy(self.db)
         conn.close()
-        self.assertEqual(schema, 13)
-        self.assertEqual(CURRENT_SCHEMA_VERSION, 13)
+        self.assertEqual(schema, CURRENT_SCHEMA_VERSION)
         self.assertEqual(taxonomy["taxonomy_version"], TAXONOMY_VERSION)
         self.assertEqual(len(taxonomy["taxonomy"]), 10)
         self.assertEqual(
@@ -805,6 +806,17 @@ class StrategyApiTests(unittest.TestCase):
                 ),
             )
         )
+        self.stack.enter_context(
+            patch.object(
+                server,
+                "list_factor_catalog",
+                lambda status=None, factor_group=None: list_factor_catalog(
+                    status=status,
+                    factor_group=factor_group,
+                    db=self.db,
+                ),
+            )
+        )
 
         class QuietHandler(server.Handler):
             def log_message(self, fmt, *args):
@@ -913,6 +925,29 @@ class StrategyApiTests(unittest.TestCase):
         self.assertEqual(
             snapshot["snapshot"]["instrument_id"], "PF1"
         )
+
+    def test_v5_factor_catalog_route(self):
+        status, catalog = self._request(
+            "GET", "/api/v5/factors/catalog?status=AVAILABLE"
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(catalog["total"], 2)
+        self.assertEqual(
+            {row["factor_code"] for row in catalog["rows"]},
+            {"MARKET", "BOND"},
+        )
+        self.assertEqual(catalog["api_version"], "v5")
+        self.assertTrue(catalog["data_requirements"])
+
+        try:
+            self._request(
+                "GET", "/api/v5/factors/catalog?status=BOGUS"
+            )
+        except urllib.error.HTTPError as exc:
+            self.assertEqual(exc.code, 400)
+            exc.close()
+        else:
+            self.fail("无效因子状态应返回 HTTP 400")
 
 
 if __name__ == "__main__":
